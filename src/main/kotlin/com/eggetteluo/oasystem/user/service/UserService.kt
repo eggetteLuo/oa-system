@@ -3,6 +3,9 @@ package com.eggetteluo.oasystem.user.service
 import com.eggetteluo.oasystem.auth.service.CurrentUserService
 import com.eggetteluo.oasystem.common.exception.BusinessException
 import com.eggetteluo.oasystem.common.service.EmployeeNoService
+import com.eggetteluo.oasystem.datascope.enums.DataResource
+import com.eggetteluo.oasystem.datascope.enums.DataScopeType
+import com.eggetteluo.oasystem.datascope.service.DataScopeService
 import com.eggetteluo.oasystem.department.repository.DepartmentRepository
 import com.eggetteluo.oasystem.role.repository.RoleRepository
 import com.eggetteluo.oasystem.user.dto.CreateUserRequest
@@ -24,7 +27,8 @@ class UserService(
     private val roleRepository: RoleRepository,
     private val employeeNoService: EmployeeNoService,
     private val passwordEncoder: PasswordEncoder,
-    private val currentUserService: CurrentUserService
+    private val currentUserService: CurrentUserService,
+    private val dataScopeService: DataScopeService
 ) {
 
     @Transactional
@@ -44,6 +48,9 @@ class UserService(
         // 校验部门
         val dept = departmentRepository.findById(request.departmentId)
             .orElseThrow { BusinessException(404, "部门不存在") }
+
+        // 检查当前用户是否有权限在该部门创建用户
+        ensureDepartmentAccessible(request.departmentId)
 
         // 查询默认角色：普通员工
         val defaultRole = roleRepository.findByCode("EMPLOYEE")
@@ -76,7 +83,28 @@ class UserService(
 
     @Transactional(readOnly = true)
     fun getAllUsers(): List<UserResponse> {
-        return userRepository.findAllByDeletedAtIsNull().map { mapToResponse(it) }
+        // 查询当前用户针对 User 资源的数据权限
+        val scope = dataScopeService.getDataScope(DataResource.USER)
+
+        // 根据数据权限选择查询方式
+        val users = when (scope.scopeType) {
+            DataScopeType.ALL -> userRepository.findAll()
+
+            DataScopeType.SELF -> {
+                userRepository.findAllById(listOf(scope.userId))
+            }
+
+            DataScopeType.MANAGED_DEPARTMENTS -> {
+                // 没有负责的部门，直接返回空列表
+                if (scope.departmentIds.isEmpty()) {
+                    emptyList()
+                } else {
+                    userRepository.findAllByDepartmentIdIn(scope.departmentIds)
+                }
+            }
+        }
+
+        return users.map { mapToResponse(it) }
     }
 
     /**
@@ -152,6 +180,40 @@ class UserService(
             departmentId = user.departmentId,
             createdAt = user.createdAt
         )
+    }
+
+    /**
+     * 检查当前用户是否有权限在指定部门创建用户
+     */
+    private fun ensureDepartmentAccessible(
+        departmentId: UUID
+    ) {
+        val scope = dataScopeService.getDataScope(
+            DataResource.USER
+        )
+
+        when (scope.scopeType) {
+
+            DataScopeType.ALL -> {
+                // ALL：允许在任意有效部门创建用户
+            }
+
+            DataScopeType.SELF -> {
+                throw BusinessException(
+                    403,
+                    "当前数据权限不允许创建用户"
+                )
+            }
+
+            DataScopeType.MANAGED_DEPARTMENTS -> {
+                if (departmentId !in scope.departmentIds) {
+                    throw BusinessException(
+                        403,
+                        "无权在该部门创建用户"
+                    )
+                }
+            }
+        }
     }
 
 }
