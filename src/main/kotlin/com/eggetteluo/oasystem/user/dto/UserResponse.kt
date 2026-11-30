@@ -12,6 +12,6 @@ data class UserResponse(
     val email: String? = null,
     val phone: String? = null,
     val status: UserStatus,
-    val departmentName: String?,
+    val departmentId: UUID?,
     val createdAt: LocalDateTime?
 )

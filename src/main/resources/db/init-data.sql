@@ -9,15 +9,9 @@
 CREATE TABLE IF NOT EXISTS sys_initialization_record
 (
     initialization_key
-    VARCHAR
-(
-    100
-) PRIMARY KEY,
-    initialized_at TIMESTAMP
-(
-    6
-) NOT NULL
-    );
+                   VARCHAR(100) PRIMARY KEY,
+    initialized_at TIMESTAMP(6) NOT NULL
+);
 
 
 -- ==========================================
@@ -46,7 +40,8 @@ FROM (VALUES ('ADMIN', '超级管理员', '拥有系统全部管理权限'),
              ('EMPLOYEE', '普通员工', '系统普通员工角色')) AS v(code, name, description)
 WHERE NOT EXISTS (SELECT 1
                   FROM sys_initialization_record
-                  WHERE initialization_key = 'OA_BASE_DATA_V1') ON CONFLICT (code) DO NOTHING;
+                  WHERE initialization_key = 'OA_BASE_DATA_V1')
+ON CONFLICT (code) DO NOTHING;
 
 
 -- ==========================================
@@ -90,7 +85,8 @@ FROM (VALUES ('user:create', '创建用户', '允许创建系统用户'),
              ('role:permission:assign', '分配角色权限', '允许为角色分配或修改权限')) AS v(code, name, description)
 WHERE NOT EXISTS (SELECT 1
                   FROM sys_initialization_record
-                  WHERE initialization_key = 'OA_BASE_DATA_V1') ON CONFLICT (code) DO NOTHING;
+                  WHERE initialization_key = 'OA_BASE_DATA_V1')
+ON CONFLICT (code) DO NOTHING;
 
 
 -- ==========================================
@@ -114,11 +110,10 @@ SELECT '00000000-0000-0000-0000-000000000001',
        TRUE,
        NULL,
        LOCALTIMESTAMP,
-       LOCALTIMESTAMP WHERE NOT EXISTS (
-    SELECT 1
-    FROM sys_initialization_record
-    WHERE initialization_key = 'OA_BASE_DATA_V1'
-)
+       LOCALTIMESTAMP
+WHERE NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_BASE_DATA_V1')
 ON CONFLICT (id) DO NOTHING;
 
 
@@ -155,13 +150,11 @@ WITH role_permission_codes(role_code, permission_code) AS (
                               FROM role_permission_codes)
 
 INSERT
-INTO sys_role_permission (
-    id,
-    role_id,
-    permission_id,
-    created_at,
-    updated_at
-)
+INTO sys_role_permission (id,
+                          role_id,
+                          permission_id,
+                          created_at,
+                          updated_at)
 SELECT gen_random_uuid(),
        r.id,
        p.id,
@@ -177,7 +170,7 @@ WHERE r.enabled = TRUE
   AND NOT EXISTS (SELECT 1
                   FROM sys_initialization_record
                   WHERE initialization_key = 'OA_BASE_DATA_V1')
-    ON CONFLICT (role_id, permission_id) DO NOTHING;
+ON CONFLICT (role_id, permission_id) DO NOTHING;
 
 
 -- ==========================================
@@ -187,4 +180,90 @@ WHERE r.enabled = TRUE
 INSERT INTO sys_initialization_record (initialization_key,
                                        initialized_at)
 VALUES ('OA_BASE_DATA_V1',
-        LOCALTIMESTAMP) ON CONFLICT (initialization_key) DO NOTHING;
+        LOCALTIMESTAMP)
+ON CONFLICT (initialization_key) DO NOTHING;
+
+-- ==========================================
+-- 7. 初始化角色数据权限
+-- ==========================================
+
+-- 只有基础数据初始化成功后，才允许初始化数据权限
+-- 已初始化过的数据权限不会被重复覆盖
+
+INSERT INTO sys_role_data_scope (id,
+                                 role_id,
+                                 resource_code,
+                                 scope_type,
+                                 created_at,
+                                 updated_at)
+SELECT gen_random_uuid(),
+       r.id,
+       v.resource_code,
+       v.scope_type,
+       LOCALTIMESTAMP,
+       LOCALTIMESTAMP
+FROM (VALUES
+
+          -- ADMIN：所有用户和部门数据
+          ('ADMIN', 'USER', 'ALL'),
+          ('ADMIN', 'DEPARTMENT', 'ALL'),
+
+          -- HR：全公司用户和部门数据
+          ('HR', 'USER', 'ALL'),
+          ('HR', 'DEPARTMENT', 'ALL'),
+
+          -- MANAGER：负责的部门及其所有下级部门
+          ('MANAGER', 'USER', 'MANAGED_DEPARTMENTS'),
+          ('MANAGER', 'DEPARTMENT', 'MANAGED_DEPARTMENTS'),
+
+          -- EMPLOYEE：仅允许访问自己的用户数据
+          ('EMPLOYEE', 'USER', 'SELF')) AS v(role_code, resource_code, scope_type)
+
+         JOIN sys_role r
+              ON r.code = v.role_code
+
+WHERE r.enabled = TRUE
+  AND r.built_in = TRUE
+  AND r.deleted_at IS NULL
+
+  -- 确保基础数据已经初始化
+  AND EXISTS (SELECT 1
+              FROM sys_initialization_record
+              WHERE initialization_key = 'OA_BASE_DATA_V1')
+
+  -- 确保四个默认角色均已存在
+  AND (SELECT COUNT(*)
+       FROM sys_role
+       WHERE code IN ('ADMIN', 'HR', 'MANAGER', 'EMPLOYEE')
+         AND enabled = TRUE
+         AND built_in = TRUE
+         AND deleted_at IS NULL) = 4
+
+  -- 数据权限初始化完成后，不再覆盖管理员的配置
+  AND NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_DATA_SCOPE_V1')
+
+ON CONFLICT (role_id, resource_code) DO NOTHING;
+
+
+-- ==========================================
+-- 8. 标记数据权限初始化完成
+-- ==========================================
+
+INSERT INTO sys_initialization_record (initialization_key,
+                                       initialized_at)
+SELECT 'OA_DATA_SCOPE_V1',
+       LOCALTIMESTAMP
+WHERE EXISTS (SELECT 1
+              FROM sys_initialization_record
+              WHERE initialization_key = 'OA_BASE_DATA_V1')
+  AND (SELECT COUNT(*)
+       FROM sys_role
+       WHERE code IN ('ADMIN', 'HR', 'MANAGER', 'EMPLOYEE')
+         AND enabled = TRUE
+         AND built_in = TRUE
+         AND deleted_at IS NULL) = 4
+
+ON CONFLICT (initialization_key) DO NOTHING;
+

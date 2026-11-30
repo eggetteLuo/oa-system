@@ -1,6 +1,8 @@
 package com.eggetteluo.oasystem.auth.filter
 
+import com.eggetteluo.oasystem.auth.principal.LoginUserPrincipal
 import com.eggetteluo.oasystem.auth.service.TokenService
+import com.eggetteluo.oasystem.department.repository.DepartmentRepository
 import com.eggetteluo.oasystem.permission.repository.PermissionRepository
 import com.eggetteluo.oasystem.permission.repository.RolePermissionRepository
 import com.eggetteluo.oasystem.role.repository.RoleRepository
@@ -24,6 +26,7 @@ class JwtAuthenticationFilter(
     private val roleRepository: RoleRepository,
     private val rolePermissionRepository: RolePermissionRepository,
     private val permissionRepository: PermissionRepository,
+    private val departmentRepository: DepartmentRepository,
     private val tokenService: TokenService
 ) : OncePerRequestFilter() {
 
@@ -76,6 +79,16 @@ class JwtAuthenticationFilter(
             return
         }
 
+        // 查询用户对应部门
+        val departmentEntity = departmentRepository.findByIdOrNull(userEntity.departmentId)
+
+        // 用户未绑定部门，清除登录状态
+        if (departmentEntity == null) {
+            tokenService.deleteToken(token)
+            filterChain.doFilter(request, response)
+            return
+        }
+
         // 查询用户对应角色
         val roleEntity = roleRepository.findByIdOrNull(userEntity.roleId)
 
@@ -110,15 +123,19 @@ class JwtAuthenticationFilter(
             authorities.add(SimpleGrantedAuthority(permission.code))
         }
 
-        // 创建 UserDetails
-        val userDetails = User.withUsername(userEntity.username)
-            .password("")
-            .authorities(authorities)
-            .build()
+        // 创建自定义登录对象
+        val principal = LoginUserPrincipal(
+            userId = userEntity.id!!,
+            loginUsername = userEntity.username,
+            roleId = roleEntity.id!!,
+            roleCode = roleEntity.code,
+            departmentId = departmentEntity.id!!,
+            grantedAuthorities = authorities
+        )
 
         // 创建认证对象
         val authentication = UsernamePasswordAuthenticationToken(
-            userDetails,
+            principal,
             null,
             authorities
         )

@@ -1,12 +1,11 @@
 package com.eggetteluo.oasystem.user.service
 
+import com.eggetteluo.oasystem.auth.service.CurrentUserService
 import com.eggetteluo.oasystem.common.exception.BusinessException
-import com.eggetteluo.oasystem.common.repository.EmployeeNoSequenceRepository
 import com.eggetteluo.oasystem.common.service.EmployeeNoService
 import com.eggetteluo.oasystem.department.repository.DepartmentRepository
 import com.eggetteluo.oasystem.role.repository.RoleRepository
 import com.eggetteluo.oasystem.user.dto.CreateUserRequest
-import com.eggetteluo.oasystem.user.dto.UpdateUserRequest
 import com.eggetteluo.oasystem.user.dto.UserResponse
 import com.eggetteluo.oasystem.user.entity.UserEntity
 import com.eggetteluo.oasystem.user.enums.UserStatus
@@ -15,9 +14,8 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.LocalDate
 import java.time.LocalDateTime
-import java.util.UUID
+import java.util.*
 
 @Service
 class UserService(
@@ -25,7 +23,8 @@ class UserService(
     private val departmentRepository: DepartmentRepository,
     private val roleRepository: RoleRepository,
     private val employeeNoService: EmployeeNoService,
-    private val passwordEncoder: PasswordEncoder
+    private val passwordEncoder: PasswordEncoder,
+    private val currentUserService: CurrentUserService
 ) {
 
     @Transactional
@@ -67,7 +66,7 @@ class UserService(
             realName = request.realName,
             email = request.email,
             phone = request.phone,
-            department = dept,
+            departmentId = request.departmentId,
             roleId = roleId
         )
 
@@ -84,74 +83,10 @@ class UserService(
      * 查询当前登录用户资料
      */
     @Transactional(readOnly = true)
-    fun getCurrentUser(username: String): UserResponse {
-        val user = userRepository.findByUsername(username)
-        if (user == null || user.deletedAt != null) {
-            throw BusinessException(404, "用户不存在")
-        }
+    fun getCurrentUser(): UserResponse {
+        val userId = currentUserService.getCurrentUserId()
+        val user = userRepository.findByIdOrNull(userId) ?: throw BusinessException(400, "用户不存在")
         return mapToResponse(user)
-    }
-
-    /**
-     * 更新用户资料
-     */
-    @Transactional
-    fun updateUser(id: UUID, request: UpdateUserRequest): UserResponse {
-        val user = getActiveUser(id)
-
-        // 手机号唯一（排除自己）
-        val phone = request.phone?.trim()?.takeIf { it.isNotEmpty() }
-        if (request.phone != null) {
-            phone?.let {
-                val existing = userRepository.findByPhone(it)
-                if (existing != null && existing.id != id) {
-                    throw BusinessException(400, "该手机号已被使用")
-                }
-            }
-        }
-
-        // 部门校验
-        val department = request.departmentId?.let {
-            departmentRepository.findById(it)
-                .orElseThrow { BusinessException(404, "部门不存在") }
-        }
-
-        // 角色校验
-        val roleId = request.roleId?.takeIf { it != user.roleId }
-        if (roleId != null) {
-            val role = roleRepository.findByIdOrNull(roleId)
-                ?: throw BusinessException(404, "角色不存在")
-            if (!role.enabled || role.deletedAt != null) {
-                throw BusinessException(400, "该角色已被禁用")
-            }
-        }
-
-        user.realName = request.realName.trim()
-        // 传 null 不修改，传空字符串清空
-        if (request.email != null) {
-            user.email = request.email.trim().takeIf { it.isNotEmpty() }
-        }
-        if (request.phone != null) {
-            user.phone = phone
-        }
-        department?.let { user.department = it }
-        roleId?.let { user.roleId = it }
-        request.status?.let { user.status = it }
-
-        return mapToResponse(userRepository.save(user))
-    }
-
-    /**
-     * 删除用户（软删除）
-     *
-     * 只标记 deletedAt，保留历史数据；删除后无法登录，也无法再被查询到。
-     */
-    @Transactional
-    fun deleteUser(id: UUID) {
-        val user = getActiveUser(id)
-
-        user.deletedAt = LocalDateTime.now()
-        userRepository.save(user)
     }
 
     /**
@@ -196,25 +131,13 @@ class UserService(
             password = passwordEncoder.encode(password) ?: "",
             realName = "超级管理员",
             status = UserStatus.ACTIVE,
-            department = department,
+            departmentId = department.id!!,
             roleId = roleId
         )
 
         userRepository.save(adminUser)
 
         return employeeNo
-    }
-
-    /**
-     * 查询未删除的用户，不存在或已删除统一按 404 处理
-     */
-    private fun getActiveUser(id: UUID): UserEntity {
-        val user = userRepository.findByIdOrNull(id)
-            ?: throw BusinessException(404, "用户不存在")
-        if (user.deletedAt != null) {
-            throw BusinessException(404, "用户不存在")
-        }
-        return user
     }
 
     private fun mapToResponse(user: UserEntity): UserResponse {
@@ -226,7 +149,7 @@ class UserService(
             email = user.email,
             phone = user.phone,
             status = user.status,
-            departmentName = user.department?.name,
+            departmentId = user.departmentId,
             createdAt = user.createdAt
         )
     }
