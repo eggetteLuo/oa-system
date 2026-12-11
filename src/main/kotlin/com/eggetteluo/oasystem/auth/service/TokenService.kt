@@ -197,16 +197,11 @@ class TokenService(
                             TOKEN_EXPIRATION
                         )
 
-                        // 提交事务
-                        val results = redis.exec()
+                        // 提交事务，返回值类型随驱动而异，不做类型判断
+                        redis.exec()
                         transactionStarted = false
 
-                        // exec 返回 null 说明 WATCH 到并发修改，事务未执行
-                        if (results == null) {
-                            return false
-                        }
-
-                        // 事务返回值的类型随驱动而异，这里回读一次确认 JTI 已写入
+                        // 判断比较结果
                         return redis.opsForValue().get(key) == newJti
                     } catch (e: RuntimeException) {
                         if (transactionStarted) {
@@ -263,10 +258,12 @@ class TokenService(
 
                         redis.delete(key)
 
-                        val results = redis.exec()
+                        // 提交事务，返回值类型随驱动而异，不做类型判断
+                        redis.exec()
                         transactionStarted = false
 
-                        return results.singleOrNull() == 1L // 检测是否执行成功
+                        // 判断 exec 返回值会因驱动差异（可能是 null）导致空指针
+                        return redis.opsForValue().get(key) == null
                     } catch (e: RuntimeException) {
                         if (transactionStarted) {
                             runCatching { redis.discard() }
