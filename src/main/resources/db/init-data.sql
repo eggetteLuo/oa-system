@@ -188,3 +188,72 @@ INSERT INTO sys_initialization_record (initialization_key,
                                        initialized_at)
 VALUES ('OA_BASE_DATA_V1',
         LOCALTIMESTAMP) ON CONFLICT (initialization_key) DO NOTHING;
+
+
+-- ==========================================
+-- 7. 第二批初始化：用户角色分配权限
+-- 用户与角色改为多对多后新增的两个权限编码
+-- 使用独立标记，避免被 V1 的完成标记跳过
+-- ==========================================
+
+INSERT INTO sys_permission (id,
+                            code,
+                            name,
+                            description,
+                            enabled,
+                            built_in,
+                            created_at,
+                            updated_at)
+SELECT gen_random_uuid(),
+       v.code,
+       v.name,
+       v.description,
+       TRUE,
+       TRUE,
+       LOCALTIMESTAMP,
+       LOCALTIMESTAMP
+FROM (VALUES ('user:role:read', '查看用户角色', '允许查看用户已绑定的角色'),
+             ('user:role:assign', '分配用户角色', '允许为用户分配或修改角色')) AS v(code, name, description)
+WHERE NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_BASE_DATA_V2')
+ON CONFLICT (code) DO NOTHING;
+
+
+WITH role_permission_codes(role_code, permission_code) AS (
+    VALUES ('ADMIN', 'user:role:read'),
+           ('ADMIN', 'user:role:assign'),
+
+           -- HR：人事专员，负责员工角色调整
+           ('HR', 'user:role:read'),
+           ('HR', 'user:role:assign'))
+INSERT
+INTO sys_role_permission (
+    id,
+    role_id,
+    permission_id,
+    created_at,
+    updated_at
+)
+SELECT gen_random_uuid(),
+       r.id,
+       p.id,
+       LOCALTIMESTAMP,
+       LOCALTIMESTAMP
+FROM role_permission_codes rp
+         JOIN sys_role r
+              ON r.code = rp.role_code
+         JOIN sys_permission p
+              ON p.code = rp.permission_code
+WHERE r.enabled = TRUE
+  AND p.enabled = TRUE
+  AND NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_BASE_DATA_V2')
+    ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+
+INSERT INTO sys_initialization_record (initialization_key,
+                                       initialized_at)
+VALUES ('OA_BASE_DATA_V2',
+        LOCALTIMESTAMP) ON CONFLICT (initialization_key) DO NOTHING;

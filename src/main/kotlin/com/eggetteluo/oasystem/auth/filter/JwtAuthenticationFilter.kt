@@ -2,10 +2,10 @@ package com.eggetteluo.oasystem.auth.filter
 
 import com.eggetteluo.oasystem.auth.service.TokenService
 import com.eggetteluo.oasystem.permission.repository.PermissionRepository
-import com.eggetteluo.oasystem.permission.repository.RolePermissionRepository
 import com.eggetteluo.oasystem.role.repository.RoleRepository
 import com.eggetteluo.oasystem.user.enums.UserStatus
 import com.eggetteluo.oasystem.user.repository.UserRepository
+import com.eggetteluo.oasystem.user.repository.UserRoleRepository
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -22,14 +22,14 @@ import org.springframework.web.filter.OncePerRequestFilter
  * JWT 认证过滤器
  *
  * 每个请求进入时尝试从 Authorization 头解析 Token，
- * 校验通过就把用户、角色和权限组装成认证对象写入 SecurityContext，
+ * 校验通过就把用户、其全部角色和角色权限的并集组装成认证对象写入 SecurityContext，
  * 校验不通过则保持匿名，由后续的鉴权逻辑决定是否放行。
  */
 @Component
 class JwtAuthenticationFilter(
     private val userRepository: UserRepository,
+    private val userRoleRepository: UserRoleRepository,
     private val roleRepository: RoleRepository,
-    private val rolePermissionRepository: RolePermissionRepository,
     private val permissionRepository: PermissionRepository,
     private val tokenService: TokenService
 ) : OncePerRequestFilter() {
@@ -38,7 +38,7 @@ class JwtAuthenticationFilter(
      * 解析 JWT 并建立登录态
      *
      * 依次校验 Token 签名、有效期、Redis 中的 JTI、用户状态和角色状态，
-     * 全部通过后再加载权限并写入安全上下文；任一环节不通过都不会建立认证。
+     * 全部通过后把用户全部角色的权限并集写入安全上下文；任一环节不通过都不会建立认证。
      *
      * @param request 当前请求
      * @param response 当前响应
@@ -93,38 +93,38 @@ class JwtAuthenticationFilter(
             return
         }
 
-        // 查询用户对应角色
-        val roleEntity = roleRepository.findByIdOrNull(userEntity.roleId)
+        // 查询用户的全部角色绑定
+        val bindings = userRoleRepository.findAllByUserId(userId)
+        val roleIds = bindings.map { it.roleId }.distinct()
 
-        // 角色不存在、被禁用、已删除不建立认证
-        if (roleEntity == null || roleEntity.deletedAt != null || !roleEntity.enabled) {
+        // 一次取回角色详情，过滤掉不存在、已删除和被禁用的角色
+        val roles = if (roleIds.isEmpty()) {
+            emptyList()
+        } else {
+            roleRepository.findAllById(roleIds)
+                .filter { it.deletedAt == null && it.enabled }
+        }
+
+        // 没有任何可用角色，不建立认证
+        if (roles.isEmpty()) {
             filterChain.doFilter(request, response)
             return
         }
 
-        // 查询用户权限列表
-        val rolePermissions = rolePermissionRepository.findAllByRoleId(userEntity.roleId)
-            .filter { it.deletedAt == null }
-
-        // 提取权限 ID
-        val permissionIds = rolePermissions.map { it.permissionId }
-            .toSet()
-
-        // 根据权限 ID 批量查询详情
-        val permissions = permissionRepository.findAllById(permissionIds)
-            .filter {
-                it.enabled && it.deletedAt == null
-            }
-
         // 构建 Spring Security 权限合集
         val authorities = mutableSetOf<SimpleGrantedAuthority>()
 
-        // 添加角色权限
-        authorities.add(SimpleGrantedAuthority("ROLE_${roleEntity.code}"))
+        // 每个角色对应一个 ROLE_ 前缀权限
+        roles.forEach { role ->
+            authorities.add(SimpleGrantedAuthority("ROLE_${role.code}"))
+        }
 
-        // 添加业务权限
-        permissions.forEach { permission ->
-            authorities.add(SimpleGrantedAuthority(permission.code))
+        // 全部角色的业务权限取并集
+        val permissionCodes = permissionRepository.findCodesByRoleIds(
+            roles.mapNotNull { it.id }
+        )
+        permissionCodes.forEach { code ->
+            authorities.add(SimpleGrantedAuthority(code))
         }
 
         // 创建 UserDetails

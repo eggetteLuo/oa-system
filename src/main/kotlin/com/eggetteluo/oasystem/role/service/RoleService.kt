@@ -6,7 +6,7 @@ import com.eggetteluo.oasystem.role.dto.RoleResponse
 import com.eggetteluo.oasystem.role.dto.UpdateRoleRequest
 import com.eggetteluo.oasystem.role.entity.RoleEntity
 import com.eggetteluo.oasystem.role.repository.RoleRepository
-import com.eggetteluo.oasystem.user.repository.UserRepository
+import com.eggetteluo.oasystem.user.repository.UserRoleRepository
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -21,7 +21,7 @@ import java.util.*
 @Service
 class RoleService(
     private val roleRepository: RoleRepository,
-    private val userRepository: UserRepository
+    private val userRoleRepository: UserRoleRepository
 ) {
 
     companion object {
@@ -112,7 +112,8 @@ class RoleService(
     /**
      * 删除角色
      *
-     * 内置角色不可删除，仍有用户绑定的角色也不可删除。
+     * 内置角色不可删除，仍有用户绑定的角色也不可删除；
+     * 删除后清理残留的角色绑定，避免出现指向空角色的关联记录。
      *
      * @param id 角色 ID
      */
@@ -125,10 +126,13 @@ class RoleService(
         }
 
         // 检查是否有用户绑定该角色（已软删除的用户不计入）
-        val userCount = userRepository.countByRoleIdAndDeletedAtIsNull(id)
+        val userCount = userRoleRepository.countDistinctUserByRoleId(id)
         if (userCount > 0) {
             throw BusinessException(400, "该角色下还有 $userCount 个用户，无法删除")
         }
+
+        // 清理已软删除用户留下的绑定记录
+        userRoleRepository.deleteAllByRoleId(id)
 
         roleRepository.delete(role)
     }
@@ -154,7 +158,7 @@ class RoleService(
     /**
      * 实体转响应对象
      *
-     * 顺带统计该角色下未软删除的用户数。
+     * 顺带统计该角色下未软删除的用户数，一个用户绑定多个角色时只计一次。
      *
      * @param role 角色实体
      * @return 角色响应
@@ -171,7 +175,7 @@ class RoleService(
             description = role.description,
             enabled = role.enabled,
             builtIn = role.builtIn,
-            userCount = userRepository.countByRoleIdAndDeletedAtIsNull(roleId),
+            userCount = userRoleRepository.countDistinctUserByRoleId(roleId),
             createdAt = role.createdAt
         )
     }

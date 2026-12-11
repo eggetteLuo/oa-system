@@ -3,7 +3,9 @@ package com.eggetteluo.oasystem.user.controller
 import com.eggetteluo.oasystem.common.response.ApiResponse
 import com.eggetteluo.oasystem.user.dto.CreateUserRequest
 import com.eggetteluo.oasystem.user.dto.UpdateUserRequest
+import com.eggetteluo.oasystem.user.dto.UpdateUserRolesRequest
 import com.eggetteluo.oasystem.user.dto.UserResponse
+import com.eggetteluo.oasystem.user.dto.UserRoleSummary
 import com.eggetteluo.oasystem.user.service.UserService
 import jakarta.validation.Valid
 import org.springframework.security.access.prepost.PreAuthorize
@@ -14,7 +16,8 @@ import java.util.UUID
 /**
  * 用户管理控制器
  *
- * 提供用户的创建、查询、更新和删除接口，每个接口通过 @PreAuthorize 校验权限编码。
+ * 提供用户的创建、查询、更新、删除以及角色分配接口，
+ * 每个接口通过 @PreAuthorize 校验权限编码。
  */
 @RestController
 @RequestMapping("/api/user")
@@ -87,6 +90,38 @@ class UserController(
     ): ApiResponse<Unit> {
         userService.deleteUser(id)
         return ApiResponse.success(Unit)
+    }
+
+    /**
+     * 查询用户已绑定的角色
+     *
+     * @param id 用户 ID
+     * @return 角色摘要列表
+     */
+    @GetMapping("/{id}/roles")
+    @PreAuthorize("hasAuthority('user:role:read')")
+    fun getUserRoles(
+        @PathVariable id: UUID
+    ): ApiResponse<List<UserRoleSummary>> {
+        return ApiResponse.success(userService.getUserRoles(id))
+    }
+
+    /**
+     * 替换用户角色
+     *
+     * 提交的角色集合即为最终绑定结果，至少要保留一个角色。
+     *
+     * @param id 用户 ID
+     * @param request 更新角色请求
+     * @return 替换后的角色摘要列表
+     */
+    @PutMapping("/{id}/roles")
+    @PreAuthorize("hasAuthority('user:role:assign')")
+    fun updateUserRoles(
+        @PathVariable id: UUID,
+        @Valid @RequestBody request: UpdateUserRolesRequest
+    ): ApiResponse<List<UserRoleSummary>> {
+        return ApiResponse.success(userService.updateUserRoles(id, request.roleIds))
     }
 
 }

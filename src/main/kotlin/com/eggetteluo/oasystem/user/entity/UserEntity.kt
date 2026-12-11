@@ -11,12 +11,12 @@ import jakarta.persistence.FetchType
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
-import java.util.UUID
 
 /**
  * 系统用户实体
  *
- * 对应 sys_user 表，保存员工账号、密码和归属关系。
+ * 对应 sys_user 表，保存员工账号、密码和归属关系；
+ * 角色不直接存在本表，通过 sys_user_role 与用户多对多关联。
  */
 @Entity
 @Table(name = "sys_user")
@@ -71,14 +71,6 @@ class UserEntity(
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     var status: UserStatus = UserStatus.ACTIVE,
-
-    /**
-     * 角色 ID
-     *
-     * 当前为单角色设计，一个用户只绑定一个角色。
-     */
-    @Column(name = "role_id", nullable = false)
-    var roleId: UUID,
 
     /**
      * 所属部门

@@ -44,9 +44,12 @@ data class UpdateUserRequest(
     val departmentId: UUID? = null,
 
     /**
-     * 角色 ID，传 null 不修改
+     * 角色 ID 列表
+     *
+     * 传 null 不修改，传入时整体替换为该组角色；
+     * 空列表会被拒绝，用户至少要保留一个角色。
      */
-    val roleId: UUID? = null,
+    val roleIds: List<UUID>? = null,
 
     /**
      * 用户状态，传 null 不修改

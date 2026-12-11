@@ -62,22 +62,4 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
      */
     fun existsByUsername(username: String): Boolean
 
-    /**
-     * 统计角色下的用户数量
-     *
-     * @param roleId 角色 ID
-     * @return 用户数量
-     */
-    fun countByRoleId(roleId: UUID): Long
-
-    /**
-     * 统计角色下未软删除的用户数量
-     *
-     * 已软删除的用户不占用角色。
-     *
-     * @param roleId 角色 ID
-     * @return 用户数量
-     */
-    fun countByRoleIdAndDeletedAtIsNull(roleId: UUID): Long
-
 }

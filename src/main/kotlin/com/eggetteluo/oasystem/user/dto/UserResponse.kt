@@ -44,6 +44,11 @@ data class UserResponse(
     val status: UserStatus,
 
     /**
+     * 已绑定的角色，按编码升序排列
+     */
+    val roles: List<UserRoleSummary> = emptyList(),
+
+    /**
      * 所属部门名称
      */
     val departmentName: String?,
