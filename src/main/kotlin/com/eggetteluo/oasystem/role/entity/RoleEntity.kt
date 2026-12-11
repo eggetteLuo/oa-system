@@ -6,6 +6,11 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
 
+/**
+ * 角色实体
+ *
+ * 对应 sys_role 表，通过 sys_role_permission 关联权限。
+ */
 @Entity
 @Table(
     name = "sys_role",
@@ -21,7 +26,7 @@ class RoleEntity(
     /**
      * 角色编码
      *
-     * ADMIN / HR / MANAGER / EMPLOYEE
+     * 大写字母开头，可包含数字和下划线，如 ADMIN、HR、MANAGER、EMPLOYEE。
      */
     @Column(
         nullable = false,
@@ -50,6 +55,8 @@ class RoleEntity(
 
     /**
      * 是否为系统内置角色
+     *
+     * 内置角色不允许删除。
      */
     @Column(nullable = false)
     var builtIn: Boolean = false

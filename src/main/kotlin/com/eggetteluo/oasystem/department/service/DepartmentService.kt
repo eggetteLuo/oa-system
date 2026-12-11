@@ -11,6 +11,11 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.stereotype.Service
 import java.util.UUID
 
+/**
+ * 部门服务
+ *
+ * 部门通过 parentId 自关联组成树，列表查询会一并带出上级部门名称。
+ */
 @Service
 class DepartmentService(
     private val departmentRepository: DepartmentRepository
@@ -20,6 +25,9 @@ class DepartmentService(
 
     /**
      * 创建部门
+     *
+     * @param request 创建部门请求
+     * @return 新建部门信息，包含上级部门名称
      */
     @Transactional
     fun createDept(request: CreateDeptRequest): DeptResponse {
@@ -44,7 +52,11 @@ class DepartmentService(
     }
 
     /**
-     * 全量部门列表。
+     * 查询全量部门
+     *
+     * 返回平铺列表，按排序号和名称升序排列，每个部门带上上级部门名称。
+     *
+     * @return 部门列表
      */
     fun getAllDepts(): List<DeptResponse> {
         val list = departmentRepository.findAllByOrderBySortOrderAscNameAsc()
@@ -62,6 +74,12 @@ class DepartmentService(
         }
     }
 
+    /**
+     * 根据 ID 查询部门详情
+     *
+     * @param id 部门 ID
+     * @return 部门信息，包含上级部门名称
+     */
     fun getDeptById(id: UUID): DeptResponse {
         val dept = departmentRepository.findById(id)
             .orElseThrow { BusinessException(404, "部门不存在") }
@@ -71,6 +89,13 @@ class DepartmentService(
         return DeptResponse(dept.id!!, dept.name, dept.parentId, parentName)
     }
 
+    /**
+     * 获取系统管理部 ID
+     *
+     * 不存在时自动创建，供系统初始化使用。
+     *
+     * @return 系统管理部 ID
+     */
     @Transactional
     fun getOrCreateSystemDepartment(): UUID {
         val department = departmentRepository.findByName("系统管理部")
@@ -85,6 +110,11 @@ class DepartmentService(
 
     /**
      * 获取部门树
+     *
+     * 一次性查出全部部门后在内存中组装父子关系，并做环检测，
+     * 发现 parentId 互相指向时直接报错，避免前端无限递归。
+     *
+     * @return 顶级部门列表，子部门挂在 children 中
      */
     @Transactional(readOnly = true)
     fun getDepartmentTree(): List<DepartmentTreeResponse> {
@@ -117,6 +147,13 @@ class DepartmentService(
 
         // 环检测
         val reachable = mutableSetOf<UUID>()
+        /**
+         * 递归标记从根节点可达的节点
+         *
+         * 用于检测部门数据中的循环引用。
+         *
+         * @param node 当前节点
+         */
         fun mark(node: DepartmentTreeResponse) {
             if (!reachable.add(node.id)) return
             node.children.forEach { mark(it) }
@@ -130,6 +167,13 @@ class DepartmentService(
         }
 
         // 同级再排一次，保证 children 顺序稳定
+        /**
+         * 递归排序同级节点
+         *
+         * 按排序号升序、名称升序排列，保证树的展示顺序稳定。
+         *
+         * @param nodes 待排序的节点列表
+         */
         fun sortRecursively(nodes: MutableList<DepartmentTreeResponse>) {
             nodes.sortWith(compareBy({ it.sortOrder }, { it.name }))
             nodes.forEach { sortRecursively(it.children) }

@@ -9,6 +9,8 @@ import java.util.UUID
 
 /**
  * 角色权限关联实体
+ *
+ * 对应 sys_role_permission 表，(role_id, permission_id) 唯一，不允许重复分配。
  */
 @Entity
 @Table(

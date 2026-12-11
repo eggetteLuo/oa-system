@@ -19,6 +19,11 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
 
+/**
+ * 用户服务
+ *
+ * 负责用户的创建、查询、更新和软删除，工号由 EmployeeNoService 统一发放。
+ */
 @Service
 class UserService(
     private val userRepository: UserRepository,
@@ -28,6 +33,14 @@ class UserService(
     private val passwordEncoder: PasswordEncoder
 ) {
 
+    /**
+     * 创建用户
+     *
+     * 校验账号和手机号唯一后，生成工号并绑定默认的 EMPLOYEE 角色。
+     *
+     * @param request 创建用户请求
+     * @return 新建用户信息
+     */
     @Transactional
     fun createUser(request: CreateUserRequest): UserResponse {
         // 校验唯一性
@@ -63,7 +76,7 @@ class UserService(
         val user = UserEntity(
             employeeNo = employeeNoService.generateEmployeeNo(),
             username = request.username,
-            password = passwordEncoder.encode(request.password) ?: "", // 核心：加密
+            password = passwordEncoder.encode(request.password) ?: "", // 入库前加密
             realName = request.realName,
             email = request.email,
             phone = request.phone,
@@ -75,6 +88,13 @@ class UserService(
         return mapToResponse(saved)
     }
 
+    /**
+     * 查询用户列表
+     *
+     * 只返回未被软删除的用户。
+     *
+     * @return 用户列表
+     */
     @Transactional(readOnly = true)
     fun getAllUsers(): List<UserResponse> {
         return userRepository.findAllByDeletedAtIsNull().map { mapToResponse(it) }
@@ -82,6 +102,9 @@ class UserService(
 
     /**
      * 查询当前登录用户资料
+     *
+     * @param username 当前登录账号
+     * @return 用户资料
      */
     @Transactional(readOnly = true)
     fun getCurrentUser(username: String): UserResponse {
@@ -94,6 +117,13 @@ class UserService(
 
     /**
      * 更新用户资料
+     *
+     * 字段传 null 表示不修改，邮箱和手机号传空字符串表示清空；
+     * 部门、角色都会先校验存在性，手机号需保证唯一。
+     *
+     * @param id 用户 ID
+     * @param request 更新用户请求
+     * @return 更新后的用户信息
      */
     @Transactional
     fun updateUser(id: UUID, request: UpdateUserRequest): UserResponse {
@@ -145,6 +175,8 @@ class UserService(
      * 删除用户（软删除）
      *
      * 只标记 deletedAt，保留历史数据；删除后无法登录，也无法再被查询到。
+     *
+     * @param id 用户 ID
      */
     @Transactional
     fun deleteUser(id: UUID) {
@@ -155,7 +187,10 @@ class UserService(
     }
 
     /**
-     * 查询用户是否存在
+     * 判断账号是否已存在
+     *
+     * @param username 账号
+     * @return 已存在返回 true
      */
     fun existsByUsername(username: String): Boolean {
         return userRepository.existsByUsername(username)
@@ -163,6 +198,13 @@ class UserService(
 
     /**
      * 创建超级管理员用户
+     *
+     * 仅在 admin 账号不存在时创建，工号按当年序号自动生成。
+     *
+     * @param password 初始密码，入库前会做 BCrypt 加密
+     * @param departmentId 所属部门 ID
+     * @param roleId ADMIN 角色 ID，必须是启用状态的 ADMIN 角色
+     * @return 新生成的工号，账号已存在时返回 null
      */
     @Transactional
     fun createInitialAdmin(
@@ -206,7 +248,12 @@ class UserService(
     }
 
     /**
-     * 查询未删除的用户，不存在或已删除统一按 404 处理
+     * 查询未删除的用户
+     *
+     * 不存在或已被软删除统一按 404 处理，避免暴露记录曾经存在。
+     *
+     * @param id 用户 ID
+     * @return 用户实体
      */
     private fun getActiveUser(id: UUID): UserEntity {
         val user = userRepository.findByIdOrNull(id)
@@ -217,6 +264,12 @@ class UserService(
         return user
     }
 
+    /**
+     * 实体转响应对象
+     *
+     * @param user 用户实体
+     * @return 用户响应
+     */
     private fun mapToResponse(user: UserEntity): UserResponse {
         return UserResponse(
             id = user.id!!,

@@ -11,6 +11,11 @@ import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.*
 import java.util.UUID
 
+/**
+ * 用户管理控制器
+ *
+ * 提供用户的创建、查询、更新和删除接口，每个接口通过 @PreAuthorize 校验权限编码。
+ */
 @RestController
 @RequestMapping("/api/user")
 class UserController(
@@ -18,6 +23,9 @@ class UserController(
 ) {
     /**
      * 创建用户
+     *
+     * @param request 创建用户请求
+     * @return 新建用户信息
      */
     @PostMapping("/create")
     @PreAuthorize("hasAuthority('user:create')")
@@ -27,6 +35,8 @@ class UserController(
 
     /**
      * 查询用户列表
+     *
+     * @return 未被软删除的用户列表
      */
     @GetMapping("/list")
     @PreAuthorize("hasAuthority('user:read')")
@@ -36,6 +46,11 @@ class UserController(
 
     /**
      * 查询当前登录用户资料
+     *
+     * 账号取自 SecurityContext，不接受前端传入，避免查到他人资料。
+     *
+     * @param authentication 当前登录认证信息
+     * @return 当前登录用户资料
      */
     @GetMapping("/me")
     @PreAuthorize("hasAuthority('user:profile:read')")
@@ -45,6 +60,10 @@ class UserController(
 
     /**
      * 更新用户信息
+     *
+     * @param id 用户 ID
+     * @param request 更新用户请求
+     * @return 更新后的用户信息
      */
     @PutMapping("/update/{id}")
     @PreAuthorize("hasAuthority('user:update')")
@@ -57,6 +76,9 @@ class UserController(
 
     /**
      * 删除用户（软删除）
+     *
+     * @param id 用户 ID
+     * @return 统一响应对象
      */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('user:delete')")

@@ -9,15 +9,33 @@ import java.util.Date
 import java.util.UUID
 import javax.crypto.SecretKey
 
+/**
+ * JWT 工具
+ *
+ * 只负责 JWT 的签发和解析，登录态是否有效由 TokenService 结合 Redis 判断。
+ */
 @Component
 class JwtUtil {
 
+    /**
+     * 签名密钥
+     *
+     * 由固定字符串派生，签名算法为 HMAC-SHA，正式环境应改为从配置或环境变量读取。
+     */
     private val secretString = "mySuperSecretKeyForOaSystemJwtToken2026!"
     private val secretKey: SecretKey = Keys.hmacShaKeyFor(secretString.toByteArray())
+
+    /**
+     * JWT 有效期
+     */
     private val expirationTime = Duration.ofHours(24)
 
     /**
      * 生成 JWT
+     *
+     * @param userId 用户 ID，写入 subject
+     * @param jti Token 唯一标识，用于和 Redis 中记录的会话比对
+     * @return 签名后的 JWT 字符串
      */
     fun generateToken(userId: UUID, jti: String): String {
         val now = System.currentTimeMillis()
@@ -33,6 +51,11 @@ class JwtUtil {
 
     /**
      * 解析 JWT
+     *
+     * 校验签名和有效期，任一不通过都会抛出 JWT 异常。
+     *
+     * @param token 待解析的 JWT
+     * @return 解析结果，缺少 subject、jti 或过期时间时返回 null
      */
     fun parseToken(token: String): JwtPayload? {
         val claims = Jwts.parser()

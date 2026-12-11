@@ -9,6 +9,11 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
+/**
+ * 权限服务
+ *
+ * 只提供权限的读取能力，权限数据由初始化脚本维护。
+ */
 @Service
 class PermissionService(
     private val permissionRepository: PermissionRepository
@@ -16,6 +21,8 @@ class PermissionService(
 
     /**
      * 查询权限列表
+     *
+     * @return 权限列表，按编码升序排列
      */
     @Transactional(readOnly = true)
     fun list(): List<PermissionResponse> {
@@ -26,6 +33,9 @@ class PermissionService(
 
     /**
      * 根据 ID 查询权限详情
+     *
+     * @param id 权限 ID
+     * @return 权限信息
      */
     @Transactional(readOnly = true)
     fun getById(id: UUID): PermissionResponse {
@@ -33,6 +43,12 @@ class PermissionService(
         return mapToResponse(permission)
     }
 
+    /**
+     * 实体转响应对象
+     *
+     * @param permission 权限实体
+     * @return 权限响应
+     */
     private fun mapToResponse(
         permission: PermissionEntity
     ): PermissionResponse {

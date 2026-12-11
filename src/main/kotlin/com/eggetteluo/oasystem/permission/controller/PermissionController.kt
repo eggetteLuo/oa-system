@@ -12,6 +12,8 @@ import java.util.UUID
 
 /**
  * 权限管理控制器
+ *
+ * 只提供查询接口，权限数据由初始化脚本维护，不在运行时增删。
  */
 @RestController
 @RequestMapping("/api/permission")
@@ -21,6 +23,8 @@ class PermissionController(
 
     /**
      * 查询权限列表
+     *
+     * @return 权限列表，按编码升序排列
      */
     @GetMapping("/list")
     @PreAuthorize("hasAuthority('permission:read')")
@@ -30,6 +34,9 @@ class PermissionController(
 
     /**
      * 查询权限详情
+     *
+     * @param id 权限 ID
+     * @return 权限信息
      */
     @GetMapping("/{id}")
     @PreAuthorize("hasAuthority('permission:read')")

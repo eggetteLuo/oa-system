@@ -7,6 +7,12 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
 
+/**
+ * 工号服务
+ *
+ * 工号格式为 EMP + 年份 + 四位序号，按年度独立计数，
+ * 每年首次使用时由 initializeYear 建立当年序列记录。
+ */
 @Service
 class EmployeeNoService(
     private val employeeNoSequenceRepository: EmployeeNoSequenceRepository
@@ -14,6 +20,10 @@ class EmployeeNoService(
 
     /**
      * 初始化指定年份的工号序列
+     *
+     * 已存在则跳过，重复调用是安全的。
+     *
+     * @param year 年份
      */
     @Transactional
     fun initializeYear(year: Int) {
@@ -30,7 +40,9 @@ class EmployeeNoService(
     /**
      * 生成工号
      *
-     * 使用数据库悲观锁，保证并发安全
+     * 对当年序列行加悲观锁后自增，保证并发安全；年度序号上限为 9999。
+     *
+     * @return 形如 EMP20260001 的工号
      */
     @Transactional
     fun generateEmployeeNo(): String {

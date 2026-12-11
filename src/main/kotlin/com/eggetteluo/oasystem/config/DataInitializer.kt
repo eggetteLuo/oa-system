@@ -13,6 +13,9 @@ import java.util.UUID
 
 /**
  * 系统初始化器
+ *
+ * 应用启动后执行，负责准备当年工号序列，并按配置决定是否创建超级管理员账号。
+ * 使用 @Order(100) 让它在角色初始化之后运行，确保内置角色已经存在。
  */
 @Component
 @Order(100)
@@ -33,6 +36,13 @@ class DataInitializer(
 
     private val log = LoggerFactory.getLogger(DataInitializer::class.java)
 
+    /**
+     * 应用启动后执行初始化
+     *
+     * 先初始化当年工号序列，再按 app.initial-admin 配置判断是否需要创建超级管理员。
+     *
+     * @param args 启动参数
+     */
     override fun run(vararg args: String) {
 
         // 初始化当前年度工号序列

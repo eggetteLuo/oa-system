@@ -12,6 +12,12 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.*
 
+/**
+ * 角色服务
+ *
+ * 内置角色（builtIn）不允许删除，ADMIN 角色不允许禁用，
+ * 已绑定用户的角色也不能删除，避免出现用户指向空角色。
+ */
 @Service
 class RoleService(
     private val roleRepository: RoleRepository,
@@ -24,6 +30,11 @@ class RoleService(
 
     /**
      * 创建角色
+     *
+     * 编码统一转为大写后按「大写字母开头，仅含字母、数字和下划线」校验。
+     *
+     * @param request 创建角色请求
+     * @return 新建角色信息
      */
     @Transactional
     fun create(request: CreateRoleRequest): RoleResponse {
@@ -51,6 +62,8 @@ class RoleService(
 
     /**
      * 查询角色列表
+     *
+     * @return 角色列表，按编码升序排列
      */
     @Transactional(readOnly = true)
     fun list(): List<RoleResponse> {
@@ -61,6 +74,9 @@ class RoleService(
 
     /**
      * 查询角色详情
+     *
+     * @param id 角色 ID
+     * @return 角色信息
      */
     @Transactional(readOnly = true)
     fun getById(id: UUID): RoleResponse {
@@ -70,6 +86,12 @@ class RoleService(
 
     /**
      * 更新角色
+     *
+     * 只允许修改名称、描述和启用状态，角色编码一经创建不可更改。
+     *
+     * @param id 角色 ID
+     * @param request 更新角色请求
+     * @return 更新后的角色信息
      */
     @Transactional
     fun update(id: UUID, request: UpdateRoleRequest): RoleResponse {
@@ -89,6 +111,10 @@ class RoleService(
 
     /**
      * 删除角色
+     *
+     * 内置角色不可删除，仍有用户绑定的角色也不可删除。
+     *
+     * @param id 角色 ID
      */
     @Transactional
     fun delete(id: UUID) {
@@ -109,6 +135,11 @@ class RoleService(
 
     /**
      * 根据角色编码获取角色 ID
+     *
+     * 供初始化等场景按编码反查，角色不存在或已禁用时直接报错。
+     *
+     * @param code 角色编码
+     * @return 角色 ID
      */
     @Transactional(readOnly = true)
     fun getRoleIdByCode(code: String): UUID {
@@ -121,7 +152,12 @@ class RoleService(
     }
 
     /**
-     * Entity 转 Response
+     * 实体转响应对象
+     *
+     * 顺带统计该角色下未软删除的用户数。
+     *
+     * @param role 角色实体
+     * @return 角色响应
      */
     private fun toResponse(role: RoleEntity): RoleResponse {
         val roleId = requireNotNull(role.id) {

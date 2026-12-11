@@ -18,6 +18,13 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 
+/**
+ * JWT 认证过滤器
+ *
+ * 每个请求进入时尝试从 Authorization 头解析 Token，
+ * 校验通过就把用户、角色和权限组装成认证对象写入 SecurityContext，
+ * 校验不通过则保持匿名，由后续的鉴权逻辑决定是否放行。
+ */
 @Component
 class JwtAuthenticationFilter(
     private val userRepository: UserRepository,
@@ -27,6 +34,16 @@ class JwtAuthenticationFilter(
     private val tokenService: TokenService
 ) : OncePerRequestFilter() {
 
+    /**
+     * 解析 JWT 并建立登录态
+     *
+     * 依次校验 Token 签名、有效期、Redis 中的 JTI、用户状态和角色状态，
+     * 全部通过后再加载权限并写入安全上下文；任一环节不通过都不会建立认证。
+     *
+     * @param request 当前请求
+     * @param response 当前响应
+     * @param filterChain 过滤器链
+     */
     override fun doFilterInternal(
         request: HttpServletRequest,
         response: HttpServletResponse,

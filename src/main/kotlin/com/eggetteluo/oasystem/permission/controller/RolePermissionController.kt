@@ -16,6 +16,8 @@ import java.util.UUID
 
 /**
  * 角色权限管理控制器
+ *
+ * 负责查看和整体替换某个角色拥有的权限，路径中的 roleId 指定操作对象。
  */
 @RestController
 @RequestMapping("/api/role/{roleId}/permissions")
@@ -25,6 +27,9 @@ class RolePermissionController(
 
     /**
      * 查询角色拥有的权限
+     *
+     * @param roleId 角色 ID
+     * @return 该角色已分配的权限列表
      */
     @GetMapping("/list")
     @PreAuthorize("hasAuthority('role:permission:read')")
@@ -38,6 +43,12 @@ class RolePermissionController(
 
     /**
      * 整体替换角色权限
+     *
+     * 以前端提交的权限 ID 集合为准，先清空原有分配再整体写入。
+     *
+     * @param roleId 角色 ID
+     * @param request 更新角色权限请求
+     * @return 替换后的权限列表
      */
     @PutMapping("/update")
     @PreAuthorize("hasAuthority('role:permission:assign')")

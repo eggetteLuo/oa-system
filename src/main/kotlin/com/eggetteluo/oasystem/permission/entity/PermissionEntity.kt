@@ -14,7 +14,8 @@ class PermissionEntity(
 
     /**
      * 权限编码
-     * user:create / user:read / user:update
+     *
+     * 形如 user:create、user:read，全局唯一，创建后不可修改。
      */
     @Column(
         nullable = false,
@@ -43,7 +44,9 @@ class PermissionEntity(
     var enabled: Boolean = true,
 
     /**
-     * 是否系统内置权限
+     * 是否为系统内置权限
+     *
+     * 内置权限随初始化数据写入，用于区分系统预置与后续手工添加的权限。
      */
     @Column(nullable = false)
     var builtIn: Boolean = false

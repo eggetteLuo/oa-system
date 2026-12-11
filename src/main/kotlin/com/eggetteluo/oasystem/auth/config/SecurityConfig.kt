@@ -13,6 +13,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 /**
  * 安全配置
+ *
+ * 开启方法级权限校验（@PreAuthorize），并声明无状态的过滤器链，
+ * 接口权限统一在控制器方法上通过注解控制。
  */
 @Configuration
 @EnableMethodSecurity
@@ -21,6 +24,15 @@ class SecurityConfig(
     private val securityExceptionHandler: SecurityExceptionHandler
 ) {
 
+    /**
+     * 安全过滤器链
+     *
+     * 关闭 CSRF，只放行登录接口，其余请求都要求认证；
+     * 使用无状态会话，并把 JWT 过滤器放在账号密码认证过滤器之前。
+     *
+     * @param http HttpSecurity 配置对象
+     * @return 构建好的过滤器链
+     */
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
         http.csrf { it.disable() }

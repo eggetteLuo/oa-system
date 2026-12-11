@@ -13,6 +13,12 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
+/**
+ * 角色权限服务
+ *
+ * 维护 sys_role_permission 关联，采用「先清空再整体写入」的方式替换角色权限，
+ * 保证提交结果与前端勾选完全一致。
+ */
 @Service
 class RolePermissionService(
     private val roleRepository: RoleRepository,
@@ -22,6 +28,9 @@ class RolePermissionService(
 
     /**
      * 查询指定角色拥有的权限
+     *
+     * @param roleId 角色 ID
+     * @return 该角色已分配的权限列表，按编码升序排列
      */
     @Transactional(readOnly = true)
     fun getRolePermissions(roleId: UUID): List<PermissionResponse> {
@@ -46,6 +55,12 @@ class RolePermissionService(
 
     /**
      * 整体替换角色权限
+     *
+     * 提交的权限必须全部存在且处于启用状态，否则整批拒绝，不做部分写入。
+     *
+     * @param roleId 角色 ID
+     * @param request 更新角色权限请求，permissionIds 为替换后的完整权限集合
+     * @return 替换后的权限列表
      */
     fun replaceRolePermissions(roleId: UUID, request: UpdateRolePermissionsRequest): List<PermissionResponse> {
         // 检查角色是否存在
@@ -87,6 +102,12 @@ class RolePermissionService(
     }
 
 
+    /**
+     * 实体转响应对象
+     *
+     * @param permission 权限实体
+     * @return 权限响应
+     */
     private fun mapToResponse(
         permission: PermissionEntity
     ): PermissionResponse {
