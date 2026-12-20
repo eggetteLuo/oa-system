@@ -1,5 +1,6 @@
 package com.eggetteluo.oasystem.auth.filter
 
+import com.eggetteluo.oasystem.auth.principal.LoginUserPrincipal
 import com.eggetteluo.oasystem.auth.service.TokenService
 import com.eggetteluo.oasystem.permission.repository.PermissionRepository
 import com.eggetteluo.oasystem.role.repository.RoleRepository
@@ -127,15 +128,15 @@ class JwtAuthenticationFilter(
             authorities.add(SimpleGrantedAuthority(code))
         }
 
-        // 创建 UserDetails
-        val userDetails = User.withUsername(userEntity.username)
-            .password("")
-            .authorities(authorities)
-            .build()
+        // 创建自定义认证主体，包含用户 ID 和用户名
+        val principal = LoginUserPrincipal(
+            userId = userId,
+            username = userEntity.username
+        )
 
         // 创建认证对象
         val authentication = UsernamePasswordAuthenticationToken(
-            userDetails,
+            principal,
             null,
             authorities
         )
