@@ -69,4 +69,12 @@ interface AttendanceRepository : JpaRepository<AttendanceRecordEntity, UUID> {
         endDate: LocalDate
     ): List<AttendanceRecordEntity>
 
+    /**
+     * 查询指定员工集合在某一天的有效考勤记录
+     */
+    fun findAllByUserIdInAndAttendanceDateAndDeletedAtIsNull(
+        userIds: Collection<UUID>,
+        attendanceDate: LocalDate
+    ): List<AttendanceRecordEntity>
+
 }

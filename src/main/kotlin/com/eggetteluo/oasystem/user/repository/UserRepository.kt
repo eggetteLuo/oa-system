@@ -1,8 +1,12 @@
 package com.eggetteluo.oasystem.user.repository
 
 import com.eggetteluo.oasystem.user.entity.UserEntity
+import com.eggetteluo.oasystem.user.enums.UserStatus
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
+import java.time.LocalDateTime
 import java.util.UUID
 
 /**
@@ -61,5 +65,17 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
      * @return 已存在返回 true
      */
     fun existsByUsername(username: String): Boolean
+
+    /**
+     * 分页查询有效在职员工
+     *
+     * 只查询在考勤日期结束前已经创建的员工，
+     * 避免将当天凌晨新建的员工算入前一天的缺勤。
+     */
+    fun findAllByStatusAndDeletedAtIsNullAndCreatedAtLessThanOrderByIdAsc(
+        status: UserStatus,
+        createdAt: LocalDateTime,
+        pageable: Pageable
+    ): Page<UserEntity>
 
 }

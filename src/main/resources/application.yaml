@@ -41,3 +41,4 @@ app:
     work-start: "09:00"
     work-end: "18:00"
     late-grace-minutes: 5
+    settlement-cron: "0 5 0 * * *"
