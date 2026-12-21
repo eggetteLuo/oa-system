@@ -1,6 +1,7 @@
 package com.eggetteluo.oasystem.attendance.service
 
 import com.eggetteluo.oasystem.attendance.config.AttendanceProperties
+import com.eggetteluo.oasystem.attendance.dto.AttendanceMonthlyStatisticsResponse
 import com.eggetteluo.oasystem.attendance.dto.AttendanceResponse
 import com.eggetteluo.oasystem.attendance.entity.AttendanceRecordEntity
 import com.eggetteluo.oasystem.attendance.enums.CheckInStatus
@@ -20,11 +21,13 @@ import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.DateTimeException
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.YearMonth
 import java.util.UUID
 
 /**
@@ -177,6 +180,89 @@ class AttendanceService(
         )
 
         return PageResponse.from(attendancePage.map { mapToResponse(it) })
+    }
+
+    /**
+     * 查询指定员工的月度考勤统计
+     */
+    @Transactional(readOnly = true)
+    fun getUserMonthlyStatistics(
+        userId: UUID,
+        year: Int,
+        month: Int,
+    ): AttendanceMonthlyStatisticsResponse {
+        // 验证员工是否存在
+        val user = userRepository.findByIdOrNull(userId) ?: throw BusinessException(404, "员工不存在")
+
+        // 排除已删除的用户
+        if (user.deletedAt != null) {
+            throw BusinessException(404, "员工不存在")
+        }
+
+        // 验证月份
+        if (month in 1..12) {
+            throw BusinessException(400, "月份必须在 1 到 12 之间")
+        }
+
+        // 构造月份日期范围
+        val yearMonth = try {
+            YearMonth.of(month, year)
+        } catch (_: DateTimeException) {
+            throw BusinessException(400, "年份不合法")
+        }
+
+        // 得到查询开始时间与结束时间
+        val startDate = yearMonth.atDay(1)
+        val endDate = yearMonth.atEndOfMonth()
+
+        // 查询当月全部有效考勤记录
+        val records = attendanceRepository
+            .findAllByUserIdAndAttendanceDateBetweenAndDeletedAtIsNullOrderByAttendanceDateAsc(
+                userId = userId,
+                startDate = startDate,
+                endDate = endDate
+            )
+
+        // 统计数据
+        return AttendanceMonthlyStatisticsResponse(
+            userId = userId,
+            year = year,
+            month = month,
+            // 有考勤记录的天数
+            recordedDays = records.size,
+            // 实际完成上班打卡的天数
+            attendanceDays = records.count {
+                it.checkInAt != null
+            },
+            // 上下班都正常的天数
+            normalAttendanceDays = records.count {
+                it.checkInStatus == CheckInStatus.NORMAL && it.checkOutStatus == CheckOutStatus.NORMAL
+            },
+            // 迟到次数
+            lateDays = records.count {
+                it.checkInStatus == CheckInStatus.LATE
+            },
+            // 早退次数
+            earlyLeaveDays = records.count {
+                it.checkOutStatus == CheckOutStatus.EARLY_LEAVE
+            },
+            // 上班缺卡次数
+            missingCheckInDays = records.count {
+                it.checkInStatus == CheckInStatus.MISSING
+            },
+            // 下班缺卡次数
+            missingCheckOutDays = records.count {
+                it.checkOutStatus == CheckOutStatus.MISSING
+            },
+            // 累计迟到分钟数
+            totalLateMinutes = records.sumOf {
+                it.lateMinutes
+            },
+            // 累计早退分钟数
+            totalEarlyLeaveMinutes = records.sumOf {
+                it.earlyLeaveMinutes
+            }
+        )
     }
 
     /**

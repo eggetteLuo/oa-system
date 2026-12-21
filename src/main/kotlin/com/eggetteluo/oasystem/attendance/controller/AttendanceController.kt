@@ -1,5 +1,6 @@
 package com.eggetteluo.oasystem.attendance.controller
 
+import com.eggetteluo.oasystem.attendance.dto.AttendanceMonthlyStatisticsResponse
 import com.eggetteluo.oasystem.attendance.dto.AttendanceResponse
 import com.eggetteluo.oasystem.attendance.service.AttendanceService
 import com.eggetteluo.oasystem.common.response.ApiResponse
@@ -72,6 +73,24 @@ class AttendanceController(
             endDate = endDate,
             page = page,
             size = size
+        )
+        return ApiResponse.success(result)
+    }
+
+    /**
+     * 查询指定员工的月度考勤统计
+     */
+    @GetMapping("/users/{userId}/statistics")
+    @PreAuthorize("hasAuthority('attendance:statistics')")
+    fun getUserMonthlyStatistics(
+        @PathVariable userId: UUID,
+        @RequestParam year: Int,
+        @RequestParam month: Int
+    ): ApiResponse<AttendanceMonthlyStatisticsResponse> {
+        val result = attendanceService.getUserMonthlyStatistics(
+            userId = userId,
+            year = year,
+            month = month
         )
         return ApiResponse.success(result)
     }

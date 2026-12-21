@@ -61,10 +61,12 @@ interface AttendanceRepository : JpaRepository<AttendanceRecordEntity, UUID> {
     ): Page<AttendanceRecordEntity>
 
     /**
-     * 查询指定日期的所有有效考勤记录
+     * 查询员工指定日期范围内的全部有效考勤记录
      */
-    fun findAllByAttendanceDateAndDeletedAtIsNull(
-        attendanceDate: LocalDate
+    fun findAllByUserIdAndAttendanceDateBetweenAndDeletedAtIsNullOrderByAttendanceDateAsc(
+        userId: UUID,
+        startDate: LocalDate,
+        endDate: LocalDate
     ): List<AttendanceRecordEntity>
 
 }
