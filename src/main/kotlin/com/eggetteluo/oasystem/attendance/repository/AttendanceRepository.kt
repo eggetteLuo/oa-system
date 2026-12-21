@@ -2,6 +2,8 @@ package com.eggetteluo.oasystem.attendance.repository
 
 import com.eggetteluo.oasystem.attendance.entity.AttendanceRecordEntity
 import jakarta.persistence.LockModeType
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
@@ -41,13 +43,22 @@ interface AttendanceRepository : JpaRepository<AttendanceRecordEntity, UUID> {
 
 
     /**
-     * 查询员工指定日期范围内的考勤记录
+     * 分页查询指定员工的全部考勤记录
+     */
+    fun findAllByUserIdAndDeletedAtIsNullOrderByAttendanceDateDesc(
+        userId: UUID,
+        pageable: Pageable
+    ): Page<AttendanceRecordEntity>
+
+    /**
+     * 分页查询指定员工某个日期范围内的考勤记录
      */
     fun findAllByUserIdAndAttendanceDateBetweenAndDeletedAtIsNullOrderByAttendanceDateDesc(
         userId: UUID,
         startDate: LocalDate,
-        endDate: LocalDate
-    ): List<AttendanceRecordEntity>
+        endDate: LocalDate,
+        pageable: Pageable
+    ): Page<AttendanceRecordEntity>
 
     /**
      * 查询指定日期的所有有效考勤记录

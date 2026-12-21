@@ -8,7 +8,13 @@ import com.eggetteluo.oasystem.attendance.enums.CheckOutStatus
 import com.eggetteluo.oasystem.attendance.repository.AttendanceRepository
 import com.eggetteluo.oasystem.auth.principal.LoginUserPrincipal
 import com.eggetteluo.oasystem.common.exception.BusinessException
+import com.eggetteluo.oasystem.common.response.PageResponse
+import com.eggetteluo.oasystem.user.repository.UserRepository
 import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Pageable
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
@@ -28,6 +34,7 @@ import java.util.UUID
 class AttendanceService(
     private val attendanceRepository: AttendanceRepository,
     private val attendanceProperties: AttendanceProperties,
+    private val userRepository: UserRepository,
     @Qualifier("attendanceClock") private val clock: Clock
 ) {
 
@@ -137,6 +144,42 @@ class AttendanceService(
     }
 
     /**
+     * 分页查询指定用户的考勤记录
+     */
+    @Transactional(readOnly = true)
+    fun getUserAttendanceHistory(
+        userId: UUID,
+        startDate: LocalDate?,
+        endDate: LocalDate?,
+        page: Int,
+        size: Int
+    ): PageResponse<AttendanceResponse> {
+        // 检查员工是否存在
+        val user = userRepository.findByIdOrNull(userId) ?: throw BusinessException(404, "用户不存在")
+
+        // 排除已经软删除的用户
+        if (user.deletedAt != null) {
+            throw BusinessException(404, "用户不存在")
+        }
+
+        // 验证查询参数
+        validateHistoryQuery(startDate, endDate, page, size)
+
+        // 创建分页对象
+        val pageable = PageRequest.of(page, size)
+
+        // 执行分页查询
+        val attendancePage = queryAttendanceHistory(
+            userId = userId,
+            startDate = startDate,
+            endDate = endDate,
+            pageable = pageable
+        )
+
+        return PageResponse.from(attendancePage.map { mapToResponse(it) })
+    }
+
+    /**
      * 获取当前用户Id
      */
     private fun getCurrentUserId(): UUID {
@@ -221,6 +264,56 @@ class AttendanceService(
         return ((seconds + 59) / 60)
             .toInt()
             .coerceAtLeast(0)
+    }
+
+    /**
+     * 执行考勤分页查询
+     */
+    private fun queryAttendanceHistory(
+        userId: UUID,
+        startDate: LocalDate?,
+        endDate: LocalDate?,
+        pageable: Pageable
+    ): Page<AttendanceRecordEntity> {
+        return if (startDate != null && endDate != null) {
+            attendanceRepository.findAllByUserIdAndAttendanceDateBetweenAndDeletedAtIsNullOrderByAttendanceDateDesc(
+                userId = userId,
+                startDate = startDate,
+                endDate = endDate,
+                pageable = pageable
+            )
+        } else {
+            attendanceRepository.findAllByUserIdAndDeletedAtIsNullOrderByAttendanceDateDesc(
+                userId = userId,
+                pageable = pageable
+            )
+        }
+    }
+
+    /**
+     * 验证考勤历史查询参数
+     */
+    private fun validateHistoryQuery(
+        startDate: LocalDate?,
+        endDate: LocalDate?,
+        page: Int,
+        size: Int
+    ) {
+        if (page < 0) {
+            throw BusinessException(400, "页码不能小于 0")
+        }
+
+        if (size !in 1..100) {
+            throw BusinessException(400, "每页记录数必须在 1 到 100 之间")
+        }
+
+        if ((startDate == null) != (endDate == null)) {
+            throw BusinessException(400, "开始日期和结束日期必须同时提供")
+        }
+
+        if (startDate != null && startDate.isAfter(endDate)) {
+            throw BusinessException(400, "开始日期不能晚于结束日期")
+        }
     }
 
     /**
