@@ -257,3 +257,89 @@ INSERT INTO sys_initialization_record (initialization_key,
                                        initialized_at)
 VALUES ('OA_BASE_DATA_V2',
         LOCALTIMESTAMP) ON CONFLICT (initialization_key) DO NOTHING;
+
+
+-- ==========================================
+-- 8. 第三批初始化：考勤模块权限
+-- 使用独立标记，避免被之前的完成标记跳过
+-- ==========================================
+
+INSERT INTO sys_permission (id,
+                            code,
+                            name,
+                            description,
+                            enabled,
+                            built_in,
+                            created_at,
+                            updated_at)
+SELECT gen_random_uuid(),
+       v.code,
+       v.name,
+       v.description,
+       TRUE,
+       TRUE,
+       LOCALTIMESTAMP,
+       LOCALTIMESTAMP
+FROM (VALUES ('attendance:check-in', '上班打卡', '允许进行上班打卡'),
+             ('attendance:check-out', '下班打卡', '允许进行下班打卡'),
+             ('attendance:read:self', '查看本人考勤', '允许查看本人今日考勤'),
+             ('attendance:read', '查看考勤记录', '允许查看指定用户的考勤记录'),
+             ('attendance:statistics', '查看考勤统计', '允许查看指定用户的月度考勤统计')) AS v(code, name, description)
+WHERE NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_ATTENDANCE_PERMISSIONS_V1')
+ON CONFLICT (code) DO NOTHING;
+
+
+WITH role_permission_codes(role_code, permission_code) AS (
+    VALUES ('ADMIN', 'attendance:check-in'),
+           ('ADMIN', 'attendance:check-out'),
+           ('ADMIN', 'attendance:read:self'),
+           ('ADMIN', 'attendance:read'),
+           ('ADMIN', 'attendance:statistics'),
+
+           ('HR', 'attendance:check-in'),
+           ('HR', 'attendance:check-out'),
+           ('HR', 'attendance:read:self'),
+           ('HR', 'attendance:read'),
+           ('HR', 'attendance:statistics'),
+
+           ('MANAGER', 'attendance:check-in'),
+           ('MANAGER', 'attendance:check-out'),
+           ('MANAGER', 'attendance:read:self'),
+           ('MANAGER', 'attendance:read'),
+
+           ('EMPLOYEE', 'attendance:check-in'),
+           ('EMPLOYEE', 'attendance:check-out'),
+           ('EMPLOYEE', 'attendance:read:self')
+)
+INSERT
+INTO sys_role_permission (
+    id,
+    role_id,
+    permission_id,
+    created_at,
+    updated_at
+)
+SELECT gen_random_uuid(),
+       r.id,
+       p.id,
+       LOCALTIMESTAMP,
+       LOCALTIMESTAMP
+FROM role_permission_codes rp
+         JOIN sys_role r
+              ON r.code = rp.role_code
+         JOIN sys_permission p
+              ON p.code = rp.permission_code
+WHERE r.enabled = TRUE
+  AND p.enabled = TRUE
+  AND NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_ATTENDANCE_PERMISSIONS_V1')
+    ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+
+INSERT INTO sys_initialization_record (initialization_key,
+                                       initialized_at)
+VALUES ('OA_ATTENDANCE_PERMISSIONS_V1',
+        LOCALTIMESTAMP) ON CONFLICT (initialization_key) DO NOTHING;

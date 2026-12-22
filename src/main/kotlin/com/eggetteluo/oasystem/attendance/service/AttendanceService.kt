@@ -41,6 +41,7 @@ class AttendanceService(
     /**
      * 签到
      */
+    @Transactional
     fun checkIn(): AttendanceResponse {
         // 获取当前用户Id
         val userId = getCurrentUserId()
@@ -86,6 +87,7 @@ class AttendanceService(
     /**
      * 签退
      */
+    @Transactional
     fun checkOut(): AttendanceResponse {
         // 获取当前用户Id
         val userId = getCurrentUserId()

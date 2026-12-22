@@ -8,12 +8,21 @@ import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
+import jakarta.persistence.UniqueConstraint
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
 
 @Entity
-@Table(name = "att_attendance_record")
+@Table(
+    name = "att_attendance_record",
+    uniqueConstraints = [
+        UniqueConstraint(
+            name = "uk_att_attendance_record_user_date",
+            columnNames = ["user_id", "attendance_date"]
+        )
+    ]
+)
 class AttendanceRecordEntity(
 
     /**
