@@ -1,7 +1,8 @@
 package com.eggetteluo.oasystem
 
+import com.eggetteluo.oasystem.config.TimeZoneInitializer
 import org.springframework.boot.autoconfigure.SpringBootApplication
-import org.springframework.boot.runApplication
+import org.springframework.boot.builder.SpringApplicationBuilder
 
 /**
  * OA 系统启动类
@@ -15,5 +16,7 @@ class OaSystemApplication
  * @param args 启动参数
  */
 fun main(args: Array<String>) {
-    runApplication<OaSystemApplication>(*args)
+    SpringApplicationBuilder(OaSystemApplication::class.java)
+        .initializers(TimeZoneInitializer())
+        .run(*args)
 }

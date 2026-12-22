@@ -30,14 +30,18 @@ class AttendanceRecordEntity(
 
     /**
      * 上班打卡时间
+     *
+     * 未打卡时为空，由每日结算任务将状态标记为缺卡。
      */
-    @Column(name = "check_in_at", nullable = false)
+    @Column(name = "check_in_at")
     var checkInAt: LocalDateTime? = null,
 
     /**
      * 下班打卡时间
+     *
+     * 未打卡时为空，由每日结算任务将状态标记为缺卡。
      */
-    @Column(name = "check_out_at", nullable = false)
+    @Column(name = "check_out_at")
     var checkOutAt: LocalDateTime? = null,
 
     /**

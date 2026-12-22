@@ -4,20 +4,16 @@ import com.eggetteluo.oasystem.attendance.service.AttendanceSettlementService
 import com.eggetteluo.oasystem.user.enums.UserStatus
 import com.eggetteluo.oasystem.user.repository.UserRepository
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.data.domain.PageRequest
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
-import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
 
 @Component
 class AttendanceSettlementJob(
     private val userRepository: UserRepository,
-    private val attendanceSettlementService: AttendanceSettlementService,
-    @Qualifier("attendanceClock")
-    private val clock: Clock
+    private val attendanceSettlementService: AttendanceSettlementService
 ) {
     private val logger = LoggerFactory.getLogger(javaClass)
 
@@ -29,12 +25,11 @@ class AttendanceSettlementJob(
      * 每天凌晨 00:05 结算前一天的考勤
      */
     @Scheduled(
-        cron = "\${oa.attendance.settlement-cron:0 5 0 * * *}",
-        zone = "\${oa.attendance.zone-id:Asia/Singapore}"
+        cron = "\${app.attendance.settlement-cron:0 5 0 * * *}"
     )
     fun settleYesterday() {
         // 计算需要结算的日期
-        val attendanceDate = LocalDate.now(clock).minusDays(1)
+        val attendanceDate = LocalDate.now().minusDays(1)
 
         // 跳过周末
         if (!isWorkingDay(attendanceDate)) {
@@ -59,7 +54,7 @@ class AttendanceSettlementJob(
             val userPage = userRepository.findAllByStatusAndDeletedAtIsNullAndCreatedAtLessThanOrderByIdAsc(
                 status = UserStatus.ACTIVE,
                 createdAt = createdAtBefore,
-                pageable = PageRequest.of(pageNumber, 10)
+                pageable = PageRequest.of(pageNumber, BATCH_SIZE)
             )
 
             if (userPage.isEmpty) {

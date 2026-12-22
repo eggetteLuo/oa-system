@@ -8,8 +8,6 @@ import java.time.LocalTime
 @ConfigurationProperties(prefix = "app.attendance")
 class AttendanceProperties {
 
-    var zoneId: String = "Asia/Singapore"
-
     var workStart: LocalTime = LocalTime.of(9, 0)
 
     var workEnd: LocalTime = LocalTime.of(18, 0)

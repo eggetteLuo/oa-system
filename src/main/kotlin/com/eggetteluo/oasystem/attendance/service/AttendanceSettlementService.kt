@@ -31,7 +31,7 @@ class AttendanceSettlementService(
             return AttendanceSettlementResult(0, 0, 0)
         }
 
-        // 批量查询当天已存在的聊天记录
+        // 批量查询当天已存在的考勤记录
         val existingRecords = attendanceRepository.findAllByUserIdInAndAttendanceDateAndDeletedAtIsNull(
             userIds = uniqueUserIds,
             attendanceDate = attendanceDate
@@ -46,47 +46,28 @@ class AttendanceSettlementService(
         var updatedCount = 0
         var unchangedCount = 0
 
-        uniqueUserIds.forEach { userId ->
+        for (userId in uniqueUserIds) {
             val record = recordMap[userId]
-            when {
-                // 情况一：完全没有打卡记录
-                record == null -> {
-                    val missingRecord = AttendanceRecordEntity(
-                        userId = userId,
-                        attendanceDate = attendanceDate,
-                        checkInStatus = CheckInStatus.MISSING,
-                        checkOutStatus = CheckOutStatus.MISSING
-                    )
-                    recordsToSave.add(missingRecord)
-                    createdCount++
-                }
 
-                // 情况二：没有打上班卡
-                record.checkInAt == null -> {
-                    if (record.checkInStatus != CheckInStatus.MISSING) {
-                        record.checkInStatus = CheckInStatus.MISSING
-                        recordsToSave.add(record)
-                        updatedCount++
-                    } else {
-                        unchangedCount++
-                    }
-                }
+            // 完全没有打卡记录，新增上下班均缺卡的记录
+            if (record == null) {
+                val missingRecord = AttendanceRecordEntity(
+                    userId = userId,
+                    attendanceDate = attendanceDate,
+                    checkInStatus = CheckInStatus.MISSING,
+                    checkOutStatus = CheckOutStatus.MISSING
+                )
+                recordsToSave.add(missingRecord)
+                createdCount++
+                continue
+            }
 
-                // 情况三：没有打下班卡
-                record.checkOutAt == null -> {
-                    if (record.checkOutStatus != CheckOutStatus.MISSING) {
-                        record.checkOutStatus = CheckOutStatus.MISSING
-                        recordsToSave.add(record)
-                        updatedCount++
-                    } else {
-                        unchangedCount++
-                    }
-                }
-
-                // 情况四：上下班打卡均完成
-                else -> {
-                    unchangedCount++
-                }
+            // 已有打卡记录，修正上下班缺卡状态
+            if (normalizeMissingStatuses(record)) {
+                recordsToSave.add(record)
+                updatedCount++
+            } else {
+                unchangedCount++
             }
         }
 
@@ -100,6 +81,27 @@ class AttendanceSettlementService(
             updatedCount = updatedCount,
             unchangedCount = unchangedCount
         )
+    }
+
+    /**
+     * 根据打卡时间推导应有状态，并将缺少打卡的一侧修正为缺卡
+     *
+     * @return 状态是否发生变化
+     */
+    private fun normalizeMissingStatuses(record: AttendanceRecordEntity): Boolean {
+        val expectedCheckInStatus =
+            if (record.checkInAt == null) CheckInStatus.MISSING else record.checkInStatus
+
+        val expectedCheckOutStatus =
+            if (record.checkOutAt == null) CheckOutStatus.MISSING else record.checkOutStatus
+
+        val changed = expectedCheckInStatus != record.checkInStatus ||
+            expectedCheckOutStatus != record.checkOutStatus
+
+        record.checkInStatus = expectedCheckInStatus
+        record.checkOutStatus = expectedCheckOutStatus
+
+        return changed
     }
 
 }

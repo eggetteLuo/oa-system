@@ -11,7 +11,6 @@ import com.eggetteluo.oasystem.auth.principal.LoginUserPrincipal
 import com.eggetteluo.oasystem.common.exception.BusinessException
 import com.eggetteluo.oasystem.common.response.PageResponse
 import com.eggetteluo.oasystem.user.repository.UserRepository
-import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
@@ -20,7 +19,6 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.Clock
 import java.time.DateTimeException
 import java.time.DayOfWeek
 import java.time.Duration
@@ -37,8 +35,7 @@ import java.util.UUID
 class AttendanceService(
     private val attendanceRepository: AttendanceRepository,
     private val attendanceProperties: AttendanceProperties,
-    private val userRepository: UserRepository,
-    @Qualifier("attendanceClock") private val clock: Clock
+    private val userRepository: UserRepository
 ) {
 
     /**
@@ -49,7 +46,7 @@ class AttendanceService(
         val userId = getCurrentUserId()
 
         // 获取当前服务器时间
-        val now = LocalDateTime.now(clock)
+        val now = LocalDateTime.now()
         val today = now.toLocalDate()
 
         // 检查是否为工作日
@@ -94,7 +91,7 @@ class AttendanceService(
         val userId = getCurrentUserId()
 
         // 获取当前服务时间
-        val now = LocalDateTime.now(clock)
+        val now = LocalDateTime.now()
         val today = now.toLocalDate()
 
         // 检查是否为工作日
@@ -136,7 +133,7 @@ class AttendanceService(
     @Transactional(readOnly = true)
     fun getTodayAttendance(): AttendanceResponse? {
         val userId = getCurrentUserId()
-        val today = LocalDate.now(clock)
+        val today = LocalDate.now()
 
         val attendance = attendanceRepository.findByUserIdAndAttendanceDateAndDeletedAtIsNull(
             userId = userId,
