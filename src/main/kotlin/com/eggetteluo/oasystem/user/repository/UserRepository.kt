@@ -6,6 +6,8 @@ import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
 import java.time.LocalDateTime
 import java.util.UUID
 
@@ -67,14 +69,32 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
     fun existsByUsername(username: String): Boolean
 
     /**
-     * 分页查询有效在职员工
+     * 分页查询指定考勤日的结算候选人
      *
-     * 只查询在考勤日期结束前已经创建的员工，
-     * 避免将当天凌晨新建的员工算入前一天的缺勤。
+     * 候选人需满足以下条件：
+     * 1. 在考勤日结束前已经创建，避免把次日新建的员工算入前一天；
+     * 2. 考勤日当天尚未被软删除，或在考勤日当天及之后才被软删除；
+     * 3. 当前仍在职，或在考勤日当天及之后状态才发生变更（例如当天离职）。
+     *
+     * 这样即使员工在考勤日之后被禁用、离职或删除，也不会漏掉当天应结算的考勤。
      */
-    fun findAllByStatusAndDeletedAtIsNullAndCreatedAtLessThanOrderByIdAsc(
-        status: UserStatus,
-        createdAt: LocalDateTime,
+    @Query(
+        """
+        SELECT u
+        FROM UserEntity u
+        WHERE u.createdAt < :createdAtBefore
+          AND (u.deletedAt IS NULL OR u.deletedAt >= :dayStart)
+          AND (
+            u.status = :activeStatus
+            OR (u.statusChangedAt IS NOT NULL AND u.statusChangedAt >= :dayStart)
+          )
+        ORDER BY u.id ASC
+        """
+    )
+    fun findSettlementCandidates(
+        @Param("activeStatus") activeStatus: UserStatus,
+        @Param("createdAtBefore") createdAtBefore: LocalDateTime,
+        @Param("dayStart") dayStart: LocalDateTime,
         pageable: Pageable
     ): Page<UserEntity>
 

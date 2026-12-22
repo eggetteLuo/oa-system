@@ -11,6 +11,7 @@ import jakarta.persistence.FetchType
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
+import java.time.LocalDateTime
 
 /**
  * 系统用户实体
@@ -71,6 +72,15 @@ class UserEntity(
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     var status: UserStatus = UserStatus.ACTIVE,
+
+    /**
+     * 状态最近一次变更时间
+     *
+     * 仅在状态发生实际变化时写入，用于判断员工在历史考勤日是否处于有效状态。
+     * 为空表示创建后从未变更过状态。
+     */
+    @Column(name = "status_changed_at")
+    var statusChangedAt: LocalDateTime? = null,
 
     /**
      * 所属部门

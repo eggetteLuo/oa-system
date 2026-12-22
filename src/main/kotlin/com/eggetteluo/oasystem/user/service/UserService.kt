@@ -176,7 +176,12 @@ class UserService(
             user.phone = phone
         }
         department?.let { user.department = it }
-        request.status?.let { user.status = it }
+        request.status?.let { newStatus ->
+            if (user.status != newStatus) {
+                user.status = newStatus
+                user.statusChangedAt = LocalDateTime.now()
+            }
+        }
 
         // 角色整体替换：先清空旧绑定再写入新绑定
         roles?.let {

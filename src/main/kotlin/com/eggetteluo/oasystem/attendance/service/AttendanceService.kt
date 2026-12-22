@@ -197,13 +197,13 @@ class AttendanceService(
         }
 
         // 验证月份
-        if (month in 1..12) {
+        if (month !in 1..12) {
             throw BusinessException(400, "月份必须在 1 到 12 之间")
         }
 
         // 构造月份日期范围
         val yearMonth = try {
-            YearMonth.of(month, year)
+            YearMonth.of(year, month)
         } catch (_: DateTimeException) {
             throw BusinessException(400, "年份不合法")
         }

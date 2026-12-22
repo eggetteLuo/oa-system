@@ -49,11 +49,15 @@ class AttendanceSettlementJob(
         val createdAtBefore = attendanceDate.plusDays(1)
             .atStartOfDay()
 
+        // 考勤日当天的开始时间，用于判断状态变更/删除是否发生在考勤日及之后
+        val dayStart = attendanceDate.atStartOfDay()
+
         while (true) {
-            // 分页查询有效员工
-            val userPage = userRepository.findAllByStatusAndDeletedAtIsNullAndCreatedAtLessThanOrderByIdAsc(
-                status = UserStatus.ACTIVE,
-                createdAt = createdAtBefore,
+            // 分页查询结算候选人
+            val userPage = userRepository.findSettlementCandidates(
+                activeStatus = UserStatus.ACTIVE,
+                createdAtBefore = createdAtBefore,
+                dayStart = dayStart,
                 pageable = PageRequest.of(pageNumber, BATCH_SIZE)
             )
 
