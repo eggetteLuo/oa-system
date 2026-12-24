@@ -1,6 +1,5 @@
 package com.eggetteluo.oasystem.attendance.service
 
-import com.eggetteluo.oasystem.attendance.config.AttendanceProperties
 import com.eggetteluo.oasystem.attendance.dto.AttendanceMonthlyStatisticsResponse
 import com.eggetteluo.oasystem.attendance.dto.AttendanceResponse
 import com.eggetteluo.oasystem.attendance.entity.AttendanceRecordEntity
@@ -21,10 +20,8 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.DateTimeException
 import java.time.DayOfWeek
-import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.YearMonth
 import java.util.UUID
 
@@ -34,7 +31,7 @@ import java.util.UUID
 @Service
 class AttendanceService(
     private val attendanceRepository: AttendanceRepository,
-    private val attendanceProperties: AttendanceProperties,
+    private val attendanceStatusCalculator: AttendanceStatusCalculator,
     private val userRepository: UserRepository
 ) {
 
@@ -65,7 +62,7 @@ class AttendanceService(
         }
 
         // 计算上班状态
-        val (status, lateMinutes) = calculateCheckInStatus(
+        val (status, lateMinutes) = attendanceStatusCalculator.calculateCheckInStatus(
             now.toLocalTime()
         )
 
@@ -116,7 +113,7 @@ class AttendanceService(
         }
 
         // 计算下班状态
-        val (status, earlyLeaveMinutes) = calculateCheckOutStatus(
+        val (status, earlyLeaveMinutes) = attendanceStatusCalculator.calculateCheckOutStatus(
             now.toLocalTime()
         )
 
@@ -287,68 +284,6 @@ class AttendanceService(
         if (date.dayOfWeek == DayOfWeek.SUNDAY || date.dayOfWeek == DayOfWeek.SATURDAY) {
             throw BusinessException(400, "今天不是工作日，无需打卡")
         }
-    }
-
-    /**
-     * 计算上班考勤状态
-     */
-    private fun calculateCheckInStatus(
-        checkInTime: LocalTime
-    ): Pair<CheckInStatus, Int> {
-        val deadline = attendanceProperties.workStart
-            .plusMinutes(attendanceProperties.lateGraceMinutes)
-
-        // 宽限时间内打卡，视为正常
-        if (!checkInTime.isAfter(deadline)) {
-            return CheckInStatus.NORMAL to 0
-        }
-
-        // 超过宽限时间，视为迟到
-        val lateMinutes = calculateMinutesCeil(
-            attendanceProperties.workStart,
-            checkInTime
-        )
-
-        return CheckInStatus.LATE to lateMinutes
-    }
-
-    /**
-     * 计算下班考勤状态
-     */
-    private fun calculateCheckOutStatus(
-        checkOutTime: LocalTime
-    ): Pair<CheckOutStatus, Int> {
-        // 达到规定下班时间，视为正常
-        if (!checkOutTime.isBefore(attendanceProperties.workEnd)) {
-            return CheckOutStatus.NORMAL to 0
-        }
-
-        // 早于规定下班时间，视为早退
-        val earlyLeaveMinutes = calculateMinutesCeil(
-            checkOutTime,
-            attendanceProperties.workEnd
-        )
-
-        return CheckOutStatus.EARLY_LEAVE to earlyLeaveMinutes
-    }
-
-    /**
-     * 将时间差向上取整为分钟
-     *
-     * 例如：
-     * 1 秒 -> 1 分钟
-     * 60 秒 -> 1 分钟
-     * 61 秒 -> 2 分钟
-     */
-    private fun calculateMinutesCeil(
-        start: LocalTime,
-        end: LocalTime
-    ): Int {
-        val seconds = Duration.between(start, end).seconds
-
-        return ((seconds + 59) / 60)
-            .toInt()
-            .coerceAtLeast(0)
     }
 
     /**

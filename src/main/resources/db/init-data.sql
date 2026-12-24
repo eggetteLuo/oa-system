@@ -343,3 +343,69 @@ INSERT INTO sys_initialization_record (initialization_key,
                                        initialized_at)
 VALUES ('OA_ATTENDANCE_PERMISSIONS_V1',
         LOCALTIMESTAMP) ON CONFLICT (initialization_key) DO NOTHING;
+
+
+-- ==========================================
+-- 9. 第四批初始化：HR 手动修改考勤权限
+-- 使用独立标记，避免被之前的完成标记跳过
+-- ==========================================
+
+INSERT INTO sys_permission (id,
+                            code,
+                            name,
+                            description,
+                            enabled,
+                            built_in,
+                            created_at,
+                            updated_at)
+SELECT gen_random_uuid(),
+       v.code,
+       v.name,
+       v.description,
+       TRUE,
+       TRUE,
+       LOCALTIMESTAMP,
+       LOCALTIMESTAMP
+FROM (VALUES ('attendance:adjust', '修改员工考勤', '允许 HR 手动修改指定员工的考勤记录')) AS v(code, name, description)
+WHERE NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_ATTENDANCE_ADJUST_PERMISSION_V1')
+ON CONFLICT (code) DO NOTHING;
+
+
+WITH role_permission_codes(role_code, permission_code) AS (
+    VALUES ('ADMIN', 'attendance:adjust'),
+
+           -- HR：人事专员，负责员工考勤修正
+           ('HR', 'attendance:adjust')
+)
+INSERT
+INTO sys_role_permission (
+    id,
+    role_id,
+    permission_id,
+    created_at,
+    updated_at
+)
+SELECT gen_random_uuid(),
+       r.id,
+       p.id,
+       LOCALTIMESTAMP,
+       LOCALTIMESTAMP
+FROM role_permission_codes rp
+         JOIN sys_role r
+              ON r.code = rp.role_code
+         JOIN sys_permission p
+              ON p.code = rp.permission_code
+WHERE r.enabled = TRUE
+  AND p.enabled = TRUE
+  AND NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_ATTENDANCE_ADJUST_PERMISSION_V1')
+    ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+
+INSERT INTO sys_initialization_record (initialization_key,
+                                       initialized_at)
+VALUES ('OA_ATTENDANCE_ADJUST_PERMISSION_V1',
+        LOCALTIMESTAMP) ON CONFLICT (initialization_key) DO NOTHING;

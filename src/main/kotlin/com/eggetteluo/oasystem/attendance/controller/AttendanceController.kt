@@ -1,14 +1,19 @@
 package com.eggetteluo.oasystem.attendance.controller
 
+import com.eggetteluo.oasystem.attendance.dto.AdjustAttendanceRequest
+import com.eggetteluo.oasystem.attendance.dto.AttendanceAdjustmentResponse
 import com.eggetteluo.oasystem.attendance.dto.AttendanceMonthlyStatisticsResponse
 import com.eggetteluo.oasystem.attendance.dto.AttendanceResponse
+import com.eggetteluo.oasystem.attendance.service.AttendanceAdjustmentService
 import com.eggetteluo.oasystem.attendance.service.AttendanceService
 import com.eggetteluo.oasystem.common.response.ApiResponse
 import com.eggetteluo.oasystem.common.response.PageResponse
+import jakarta.validation.Valid
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
@@ -18,7 +23,8 @@ import java.util.UUID
 @RestController
 @RequestMapping("/api/attendance")
 class AttendanceController(
-    private val attendanceService: AttendanceService
+    private val attendanceService: AttendanceService,
+    private val attendanceAdjustmentService: AttendanceAdjustmentService
 ) {
 
     /**
@@ -91,6 +97,24 @@ class AttendanceController(
             userId = userId,
             year = year,
             month = month
+        )
+        return ApiResponse.success(result)
+    }
+
+    /**
+     * HR 手动修改指定员工某一天的考勤
+     *
+     * 修改立即生效，不经过审批流程，并生成调整记录留痕。
+     */
+    @PostMapping("/users/{userId}/adjustments")
+    @PreAuthorize("hasAuthority('attendance:adjust')")
+    fun adjustUserAttendance(
+        @PathVariable userId: UUID,
+        @Valid @RequestBody request: AdjustAttendanceRequest
+    ): ApiResponse<AttendanceAdjustmentResponse> {
+        val result = attendanceAdjustmentService.hrAdjust(
+            userId = userId,
+            request = request
         )
         return ApiResponse.success(result)
     }
