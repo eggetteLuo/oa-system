@@ -1,5 +1,6 @@
 package com.eggetteluo.oasystem.auth.util
 
+import com.eggetteluo.oasystem.auth.config.JwtProperties
 import com.eggetteluo.oasystem.auth.dto.JwtPayload
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.security.Keys
@@ -15,15 +16,16 @@ import javax.crypto.SecretKey
  * 只负责 JWT 的签发和解析，登录态是否有效由 TokenService 结合 Redis 判断。
  */
 @Component
-class JwtUtil {
+class JwtUtil(
+    jwtProperties: JwtProperties
+) {
 
     /**
      * 签名密钥
      *
      * 由固定字符串派生，签名算法为 HMAC-SHA，正式环境应改为从配置或环境变量读取。
      */
-    private val secretString = "mySuperSecretKeyForOaSystemJwtToken2026!"
-    private val secretKey: SecretKey = Keys.hmacShaKeyFor(secretString.toByteArray())
+    private val secretKey: SecretKey = Keys.hmacShaKeyFor(jwtProperties.secret.toByteArray())
 
     /**
      * JWT 有效期
