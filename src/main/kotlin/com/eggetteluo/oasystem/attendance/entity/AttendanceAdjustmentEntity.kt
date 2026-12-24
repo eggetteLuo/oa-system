@@ -103,9 +103,23 @@ class AttendanceAdjustmentEntity(
     var initiatorId: UUID = UUID(0L, 0L),
 
     /**
+     * 部门负责人初审人 ID
+     *
+     * 补卡申请经部门负责人通过或驳回时写入，HR 直接调整时为空。
+     */
+    @Column(name = "first_reviewer_id")
+    var firstReviewerId: UUID? = null,
+
+    /**
+     * 部门负责人初审时间
+     */
+    @Column(name = "first_reviewed_at")
+    var firstReviewedAt: LocalDateTime? = null,
+
+    /**
      * 实际处理人 ID
      *
-     * HR 直接调整时为 HR。
+     * HR 直接调整时为 HR；补卡申请终审通过或驳回时为终审人或初审驳回的部门负责人。
      * 员工申请待审批时为空。
      */
     @Column(name = "handled_by")

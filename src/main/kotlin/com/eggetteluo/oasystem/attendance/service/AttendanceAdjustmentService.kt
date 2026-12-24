@@ -10,6 +10,7 @@ import com.eggetteluo.oasystem.attendance.enums.AttendanceAdjustmentSource
 import com.eggetteluo.oasystem.attendance.enums.AttendanceAdjustmentStatus
 import com.eggetteluo.oasystem.attendance.enums.CheckInStatus
 import com.eggetteluo.oasystem.attendance.enums.CheckOutStatus
+import com.eggetteluo.oasystem.attendance.mapper.AttendanceAdjustmentMapper
 import com.eggetteluo.oasystem.attendance.repository.AttendanceAdjustmentRepository
 import com.eggetteluo.oasystem.attendance.repository.AttendanceRepository
 import com.eggetteluo.oasystem.attendance.specification.AttendanceAdjustmentSpecifications
@@ -149,7 +150,7 @@ class AttendanceAdjustmentService(
 
         val savedAdjustment = attendanceAdjustmentRepository.saveAndFlush(adjustment)
 
-        return mapToResponse(savedAdjustment)
+        return AttendanceAdjustmentMapper.toResponse(savedAdjustment)
     }
 
     /**
@@ -163,7 +164,7 @@ class AttendanceAdjustmentService(
             .findByIdAndDeletedAtIsNull(adjustmentId)
             ?: throw BusinessException(404, "调整记录不存在")
 
-        return mapToResponse(adjustment)
+        return AttendanceAdjustmentMapper.toResponse(adjustment)
     }
 
     /**
@@ -192,7 +193,7 @@ class AttendanceAdjustmentService(
 
         val adjustmentPage = attendanceAdjustmentRepository.findAll(specification, pageable)
 
-        return PageResponse.from(adjustmentPage.map { mapToResponse(it) })
+        return PageResponse.from(adjustmentPage.map { AttendanceAdjustmentMapper.toResponse(it) })
     }
 
     /**
@@ -270,32 +271,6 @@ class AttendanceAdjustmentService(
             ?: throw BusinessException(401, "无法获取当前用户信息")
 
         return principal.userId
-    }
-
-    /**
-     * Entity 转 Response
-     */
-    private fun mapToResponse(
-        adjustment: AttendanceAdjustmentEntity
-    ): AttendanceAdjustmentResponse {
-        return AttendanceAdjustmentResponse(
-            id = adjustment.id!!,
-            attendanceRecordId = adjustment.attendanceRecordId,
-            userId = adjustment.userId,
-            attendanceDate = adjustment.attendanceDate,
-            adjustmentScope = adjustment.adjustmentScope,
-            source = adjustment.source,
-            status = adjustment.status,
-            beforeCheckInAt = adjustment.beforeCheckInAt,
-            beforeCheckOutAt = adjustment.beforeCheckOutAt,
-            afterCheckInAt = adjustment.afterCheckInAt,
-            afterCheckOutAt = adjustment.afterCheckOutAt,
-            reason = adjustment.reason,
-            initiatorId = adjustment.initiatorId,
-            handledBy = adjustment.handledBy,
-            handledAt = adjustment.handledAt,
-            createdAt = adjustment.createdAt
-        )
     }
 
 }

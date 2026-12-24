@@ -6,8 +6,13 @@ import com.eggetteluo.oasystem.attendance.dto.AttendanceAdjustmentResponse
 import com.eggetteluo.oasystem.attendance.dto.AttendanceHistoryQueryRequest
 import com.eggetteluo.oasystem.attendance.dto.AttendanceMonthlyStatisticsQueryRequest
 import com.eggetteluo.oasystem.attendance.dto.AttendanceMonthlyStatisticsResponse
+import com.eggetteluo.oasystem.attendance.dto.AttendancePendingQueryRequest
+import com.eggetteluo.oasystem.attendance.dto.AttendanceRequestQueryRequest
 import com.eggetteluo.oasystem.attendance.dto.AttendanceResponse
+import com.eggetteluo.oasystem.attendance.dto.ReviewAttendanceRequest
+import com.eggetteluo.oasystem.attendance.dto.SubmitAttendanceRequest
 import com.eggetteluo.oasystem.attendance.service.AttendanceAdjustmentService
+import com.eggetteluo.oasystem.attendance.service.AttendanceRequestService
 import com.eggetteluo.oasystem.attendance.service.AttendanceService
 import com.eggetteluo.oasystem.common.response.ApiResponse
 import com.eggetteluo.oasystem.common.response.PageResponse
@@ -26,7 +31,8 @@ import java.util.UUID
 @RequestMapping("/api/attendance")
 class AttendanceController(
     private val attendanceService: AttendanceService,
-    private val attendanceAdjustmentService: AttendanceAdjustmentService
+    private val attendanceAdjustmentService: AttendanceAdjustmentService,
+    private val attendanceRequestService: AttendanceRequestService
 ) {
 
     /**
@@ -137,6 +143,104 @@ class AttendanceController(
         @Valid @ModelAttribute request: AttendanceAdjustmentQueryRequest
     ): ApiResponse<PageResponse<AttendanceAdjustmentResponse>> {
         val result = attendanceAdjustmentService.searchAdjustments(request)
+        return ApiResponse.success(result)
+    }
+
+    /**
+     * 员工提交补卡申请
+     */
+    @PostMapping("/requests")
+    @PreAuthorize("hasAuthority('attendance:request:create')")
+    fun submitRequest(
+        @Valid @RequestBody request: SubmitAttendanceRequest
+    ): ApiResponse<AttendanceAdjustmentResponse> {
+        val result = attendanceRequestService.submit(request)
+        return ApiResponse.success(result)
+    }
+
+    /**
+     * 查询本人补卡申请列表
+     */
+    @GetMapping("/requests/my")
+    @PreAuthorize("hasAuthority('attendance:request:read:self')")
+    fun getMyRequests(
+        @Valid @ModelAttribute request: AttendanceRequestQueryRequest
+    ): ApiResponse<PageResponse<AttendanceAdjustmentResponse>> {
+        val result = attendanceRequestService.getMyRequests(request)
+        return ApiResponse.success(result)
+    }
+
+    /**
+     * 查询本人补卡申请详情
+     */
+    @GetMapping("/requests/{requestId}")
+    @PreAuthorize("hasAuthority('attendance:request:read:self')")
+    fun getMyRequestDetail(
+        @PathVariable requestId: UUID
+    ): ApiResponse<AttendanceAdjustmentResponse> {
+        val result = attendanceRequestService.getMyRequestDetail(requestId)
+        return ApiResponse.success(result)
+    }
+
+    /**
+     * 撤销本人待审批的补卡申请
+     */
+    @PostMapping("/requests/{requestId}/cancel")
+    @PreAuthorize("hasAuthority('attendance:request:cancel')")
+    fun cancelRequest(
+        @PathVariable requestId: UUID
+    ): ApiResponse<AttendanceAdjustmentResponse> {
+        val result = attendanceRequestService.cancel(requestId)
+        return ApiResponse.success(result)
+    }
+
+    /**
+     * 分页查询待部门负责人初审的补卡申请
+     */
+    @GetMapping("/requests/pending/manager")
+    @PreAuthorize("hasAuthority('attendance:request:review')")
+    fun getPendingManagerRequests(
+        @Valid @ModelAttribute request: AttendancePendingQueryRequest
+    ): ApiResponse<PageResponse<AttendanceAdjustmentResponse>> {
+        val result = attendanceRequestService.getPendingManagerRequests(request)
+        return ApiResponse.success(result)
+    }
+
+    /**
+     * 部门负责人初审补卡申请
+     */
+    @PostMapping("/requests/{requestId}/manager-review")
+    @PreAuthorize("hasAuthority('attendance:request:review')")
+    fun managerReview(
+        @PathVariable requestId: UUID,
+        @Valid @RequestBody request: ReviewAttendanceRequest
+    ): ApiResponse<AttendanceAdjustmentResponse> {
+        val result = attendanceRequestService.managerReview(requestId, request)
+        return ApiResponse.success(result)
+    }
+
+    /**
+     * 分页查询待 HR 终审的补卡申请
+     */
+    @GetMapping("/requests/pending/hr")
+    @PreAuthorize("hasAuthority('attendance:request:approve')")
+    fun getPendingHrRequests(
+        @Valid @ModelAttribute request: AttendancePendingQueryRequest
+    ): ApiResponse<PageResponse<AttendanceAdjustmentResponse>> {
+        val result = attendanceRequestService.getPendingHrRequests(request)
+        return ApiResponse.success(result)
+    }
+
+    /**
+     * HR 终审补卡申请
+     */
+    @PostMapping("/requests/{requestId}/hr-review")
+    @PreAuthorize("hasAuthority('attendance:request:approve')")
+    fun hrReview(
+        @PathVariable requestId: UUID,
+        @Valid @RequestBody request: ReviewAttendanceRequest
+    ): ApiResponse<AttendanceAdjustmentResponse> {
+        val result = attendanceRequestService.hrReview(requestId, request)
         return ApiResponse.success(result)
     }
 }

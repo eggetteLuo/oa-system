@@ -4,9 +4,13 @@ import com.eggetteluo.oasystem.common.exception.BusinessException
 import com.eggetteluo.oasystem.department.dto.CreateDeptRequest
 import com.eggetteluo.oasystem.department.dto.DepartmentTreeResponse
 import com.eggetteluo.oasystem.department.dto.DeptResponse
+import com.eggetteluo.oasystem.department.dto.UpdateDeptLeaderRequest
 import com.eggetteluo.oasystem.department.repository.DepartmentRepository
 import com.eggetteluo.oasystem.department.entity.DepartmentEntity
+import com.eggetteluo.oasystem.user.enums.UserStatus
+import com.eggetteluo.oasystem.user.repository.UserRepository
 import org.slf4j.LoggerFactory
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.stereotype.Service
 import java.util.UUID
@@ -18,7 +22,8 @@ import java.util.UUID
  */
 @Service
 class DepartmentService(
-    private val departmentRepository: DepartmentRepository
+    private val departmentRepository: DepartmentRepository,
+    private val userRepository: UserRepository
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -46,8 +51,50 @@ class DepartmentService(
         return DeptResponse(
             id = saved.id!!,
             name = saved.name,
+            leaderId = saved.leaderId,
             parentId = saved.parentId,
             parentName = parentDept?.name
+        )
+    }
+
+    /**
+     * 修改部门负责人
+     *
+     * leaderId 为空时解除负责人；不为空时校验负责人账号存在、未删除且处于启用状态。
+     *
+     * @param id 部门 ID
+     * @param request 修改负责人请求
+     * @return 更新后的部门信息
+     */
+    @Transactional
+    fun updateLeader(id: UUID, request: UpdateDeptLeaderRequest): DeptResponse {
+        val dept = departmentRepository.findByIdOrNull(id)
+            ?.takeIf { it.deletedAt == null }
+            ?: throw BusinessException(404, "部门不存在")
+
+        request.leaderId?.let { leaderId ->
+            val leader = userRepository.findByIdOrNull(leaderId)
+                ?.takeIf { it.deletedAt == null }
+                ?: throw BusinessException(404, "负责人不存在")
+
+            if (leader.status != UserStatus.ACTIVE) {
+                throw BusinessException(400, "负责人已停用，不能设为部门负责人")
+            }
+        }
+
+        dept.leaderId = request.leaderId
+        val saved = departmentRepository.saveAndFlush(dept)
+
+        val parentName = saved.parentId?.let {
+            departmentRepository.findById(it).orElse(null)?.name
+        }
+
+        return DeptResponse(
+            id = saved.id!!,
+            name = saved.name,
+            leaderId = saved.leaderId,
+            parentId = saved.parentId,
+            parentName = parentName
         )
     }
 
@@ -68,6 +115,7 @@ class DepartmentService(
             DeptResponse(
                 id = dept.id!!,
                 name = dept.name,
+                leaderId = dept.leaderId,
                 parentId = dept.parentId,
                 parentName = dept.parentId?.let { nameMap[it] }
             )
@@ -86,26 +134,13 @@ class DepartmentService(
         val parentName = dept.parentId?.let {
             departmentRepository.findById(it).orElse(null)?.name
         }
-        return DeptResponse(dept.id!!, dept.name, dept.parentId, parentName)
-    }
-
-    /**
-     * 获取系统管理部 ID
-     *
-     * 不存在时自动创建，供系统初始化使用。
-     *
-     * @return 系统管理部 ID
-     */
-    @Transactional
-    fun getOrCreateSystemDepartment(): UUID {
-        val department = departmentRepository.findByName("系统管理部")
-            ?: departmentRepository.save(
-                DepartmentEntity(
-                    name = "系统管理部",
-                    description = "系统内置的最高权限部门"
-                )
-            )
-        return department.id ?: throw IllegalStateException("系统管理部 ID 不存在")
+        return DeptResponse(
+            id = dept.id!!,
+            name = dept.name,
+            leaderId = dept.leaderId,
+            parentId = dept.parentId,
+            parentName = parentName
+        )
     }
 
     /**

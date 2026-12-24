@@ -2,10 +2,12 @@ package com.eggetteluo.oasystem.user.repository
 
 import com.eggetteluo.oasystem.user.entity.UserEntity
 import com.eggetteluo.oasystem.user.enums.UserStatus
+import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.LocalDateTime
@@ -25,14 +27,6 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
      * @return 匹配的用户，不存在时返回 null
      */
     fun findByUsername(username: String): UserEntity?
-
-    /**
-     * 按工号查询用户
-     *
-     * @param employeeNo 工号
-     * @return 匹配的用户，不存在时返回 null
-     */
-    fun findByEmployeeNo(employeeNo: String): UserEntity?
 
     /**
      * 按手机号查询用户
@@ -67,6 +61,43 @@ interface UserRepository : JpaRepository<UserEntity, UUID> {
      * @return 已存在返回 true
      */
     fun existsByUsername(username: String): Boolean
+
+    /**
+     * 按 ID 查询用户并加锁，用于串行化同一用户的补卡申请提交
+     *
+     * 必须在事务中调用。
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query(
+        """
+        SELECT u
+        FROM UserEntity u
+        WHERE u.id = :userId
+        """
+    )
+    fun findByIdForUpdate(
+        @Param("userId") userId: UUID
+    ): UserEntity?
+
+    /**
+     * 查询指定部门集合下全部未软删除的员工
+     *
+     * 用于部门负责人查看所负责部门待初审的补卡申请。
+     *
+     * @param departmentIds 部门 ID 集合
+     * @return 员工列表
+     */
+    @Query(
+        """
+        SELECT u
+        FROM UserEntity u
+        WHERE u.department.id IN :departmentIds
+          AND u.deletedAt IS NULL
+        """
+    )
+    fun findAllByDepartmentIdInAndDeletedAtIsNull(
+        @Param("departmentIds") departmentIds: Collection<UUID>
+    ): List<UserEntity>
 
     /**
      * 分页查询指定考勤日的结算候选人

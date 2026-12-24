@@ -409,3 +409,156 @@ INSERT INTO sys_initialization_record (initialization_key,
                                        initialized_at)
 VALUES ('OA_ATTENDANCE_ADJUST_PERMISSION_V1',
         LOCALTIMESTAMP) ON CONFLICT (initialization_key) DO NOTHING;
+
+
+-- ==========================================
+-- 10. 第五批初始化：员工补卡申请与审批权限
+-- 使用独立标记，避免被之前的完成标记跳过
+-- ==========================================
+
+INSERT INTO sys_permission (id,
+                            code,
+                            name,
+                            description,
+                            enabled,
+                            built_in,
+                            created_at,
+                            updated_at)
+SELECT gen_random_uuid(),
+       v.code,
+       v.name,
+       v.description,
+       TRUE,
+       TRUE,
+       LOCALTIMESTAMP,
+       LOCALTIMESTAMP
+FROM (VALUES ('attendance:request:create', '提交补卡申请', '允许员工提交本人补卡申请'),
+             ('attendance:request:read:self', '查看本人补卡申请', '允许查看本人提交的补卡申请'),
+             ('attendance:request:cancel', '撤销补卡申请', '允许撤销本人待审批的补卡申请'),
+             ('attendance:request:review', '初审补卡申请', '允许部门经理对补卡申请进行初审'),
+             ('attendance:request:approve', '终审补卡申请', '允许 HR 对补卡申请进行终审')) AS v(code, name, description)
+WHERE NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_ATTENDANCE_REQUEST_PERMISSIONS_V1')
+ON CONFLICT (code) DO NOTHING;
+
+
+WITH role_permission_codes(role_code, permission_code) AS (
+    VALUES ('ADMIN', 'attendance:request:create'),
+           ('ADMIN', 'attendance:request:read:self'),
+           ('ADMIN', 'attendance:request:cancel'),
+           ('ADMIN', 'attendance:request:review'),
+           ('ADMIN', 'attendance:request:approve'),
+
+           -- HR：人事专员，负责补卡终审
+           ('HR', 'attendance:request:create'),
+           ('HR', 'attendance:request:read:self'),
+           ('HR', 'attendance:request:cancel'),
+           ('HR', 'attendance:request:approve'),
+
+           -- MANAGER：部门经理，负责本部门补卡初审
+           ('MANAGER', 'attendance:request:create'),
+           ('MANAGER', 'attendance:request:read:self'),
+           ('MANAGER', 'attendance:request:cancel'),
+           ('MANAGER', 'attendance:request:review'),
+
+           -- EMPLOYEE：普通员工，可提交、查看和撤销本人申请
+           ('EMPLOYEE', 'attendance:request:create'),
+           ('EMPLOYEE', 'attendance:request:read:self'),
+           ('EMPLOYEE', 'attendance:request:cancel')
+)
+INSERT
+INTO sys_role_permission (
+    id,
+    role_id,
+    permission_id,
+    created_at,
+    updated_at
+)
+SELECT gen_random_uuid(),
+       r.id,
+       p.id,
+       LOCALTIMESTAMP,
+       LOCALTIMESTAMP
+FROM role_permission_codes rp
+         JOIN sys_role r
+              ON r.code = rp.role_code
+         JOIN sys_permission p
+              ON p.code = rp.permission_code
+WHERE r.enabled = TRUE
+  AND p.enabled = TRUE
+  AND NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_ATTENDANCE_REQUEST_PERMISSIONS_V1')
+    ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+
+INSERT INTO sys_initialization_record (initialization_key,
+                                       initialized_at)
+VALUES ('OA_ATTENDANCE_REQUEST_PERMISSIONS_V1',
+        LOCALTIMESTAMP) ON CONFLICT (initialization_key) DO NOTHING;
+
+
+-- ==========================================
+-- 11. 补卡审批状态扩展
+-- Hibernate 建表生成的枚举检查约束不包含新增的 PENDING_HR，需要重建
+-- ==========================================
+
+ALTER TABLE att_attendance_adjustment
+    DROP CONSTRAINT IF EXISTS att_attendance_adjustment_status_check;
+
+ALTER TABLE att_attendance_adjustment
+    ADD CONSTRAINT att_attendance_adjustment_status_check
+        CHECK (status IN ('PENDING', 'PENDING_HR', 'APPROVED', 'REJECTED', 'CANCELLED'));
+
+
+-- ==========================================
+-- 12. 补卡初审权限与数据范围分离
+-- 初审功能权限开放给所有标准角色，具体可初审哪些申请由部门 leader_id 决定
+-- 使用独立标记，避免被之前的完成标记跳过
+-- ==========================================
+
+UPDATE sys_permission
+SET name        = '初审补卡申请',
+    description = '允许查看并初审本人负责部门员工的补卡申请',
+    updated_at  = LOCALTIMESTAMP
+WHERE code = 'attendance:request:review'
+  AND NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_ATTENDANCE_REQUEST_LEADER_REVIEW_V1');
+
+
+WITH role_permission_codes(role_code, permission_code) AS (
+    VALUES ('HR', 'attendance:request:review'),
+           ('EMPLOYEE', 'attendance:request:review')
+)
+INSERT
+INTO sys_role_permission (
+    id,
+    role_id,
+    permission_id,
+    created_at,
+    updated_at
+)
+SELECT gen_random_uuid(),
+       r.id,
+       p.id,
+       LOCALTIMESTAMP,
+       LOCALTIMESTAMP
+FROM role_permission_codes rp
+         JOIN sys_role r
+              ON r.code = rp.role_code
+         JOIN sys_permission p
+              ON p.code = rp.permission_code
+WHERE r.enabled = TRUE
+  AND p.enabled = TRUE
+  AND NOT EXISTS (SELECT 1
+                  FROM sys_initialization_record
+                  WHERE initialization_key = 'OA_ATTENDANCE_REQUEST_LEADER_REVIEW_V1')
+    ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+
+INSERT INTO sys_initialization_record (initialization_key,
+                                       initialized_at)
+VALUES ('OA_ATTENDANCE_REQUEST_LEADER_REVIEW_V1',
+        LOCALTIMESTAMP) ON CONFLICT (initialization_key) DO NOTHING;

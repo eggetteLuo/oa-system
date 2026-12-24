@@ -2,6 +2,7 @@ package com.eggetteluo.oasystem.attendance
 
 import com.eggetteluo.oasystem.attendance.controller.AttendanceController
 import com.eggetteluo.oasystem.attendance.service.AttendanceAdjustmentService
+import com.eggetteluo.oasystem.attendance.service.AttendanceRequestService
 import com.eggetteluo.oasystem.attendance.service.AttendanceService
 import com.eggetteluo.oasystem.common.exception.GlobalExceptionHandler
 import org.junit.jupiter.api.BeforeEach
@@ -26,6 +27,9 @@ class AttendanceAdjustmentQueryBindingTest {
     @Autowired
     private lateinit var attendanceAdjustmentService: AttendanceAdjustmentService
 
+    @Autowired
+    private lateinit var attendanceRequestService: AttendanceRequestService
+
     private lateinit var mockMvc: MockMvc
 
     @BeforeEach
@@ -33,7 +37,8 @@ class AttendanceAdjustmentQueryBindingTest {
         // 直接创建未经过方法安全代理的 Controller，只验证参数绑定与校验
         val controller = AttendanceController(
             attendanceService = attendanceService,
-            attendanceAdjustmentService = attendanceAdjustmentService
+            attendanceAdjustmentService = attendanceAdjustmentService,
+            attendanceRequestService = attendanceRequestService
         )
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)

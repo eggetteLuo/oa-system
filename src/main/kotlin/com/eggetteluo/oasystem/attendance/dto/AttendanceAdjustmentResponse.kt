@@ -80,6 +80,16 @@ data class AttendanceAdjustmentResponse(
     val initiatorId: UUID,
 
     /**
+     * 部门负责人初审人 ID
+     */
+    val firstReviewerId: UUID?,
+
+    /**
+     * 部门负责人初审时间
+     */
+    val firstReviewedAt: LocalDateTime?,
+
+    /**
      * 实际处理人 ID
      */
     val handledBy: UUID?,
@@ -88,6 +98,11 @@ data class AttendanceAdjustmentResponse(
      * 处理时间
      */
     val handledAt: LocalDateTime?,
+
+    /**
+     * 驳回原因
+     */
+    val rejectReason: String?,
 
     /**
      * 调整记录创建时间

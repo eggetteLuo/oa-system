@@ -17,6 +17,11 @@ data class DeptResponse(
     val name: String,
 
     /**
+     * 部门负责人用户 ID，未设置时为 null
+     */
+    val leaderId: UUID?,
+
+    /**
      * 父部门 ID，顶级部门为 null
      */
     val parentId: UUID?,
