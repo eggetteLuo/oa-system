@@ -1,14 +1,15 @@
 package com.eggetteluo.oasystem.attendance
 
+import com.eggetteluo.oasystem.attendance.dto.AttendanceMonthlyStatisticsQueryRequest
 import com.eggetteluo.oasystem.attendance.entity.AttendanceRecordEntity
 import com.eggetteluo.oasystem.attendance.enums.CheckInStatus
 import com.eggetteluo.oasystem.attendance.enums.CheckOutStatus
 import com.eggetteluo.oasystem.attendance.repository.AttendanceRepository
 import com.eggetteluo.oasystem.attendance.service.AttendanceService
-import com.eggetteluo.oasystem.common.exception.BusinessException
 import com.eggetteluo.oasystem.department.repository.DepartmentRepository
 import com.eggetteluo.oasystem.user.entity.UserEntity
 import com.eggetteluo.oasystem.user.repository.UserRepository
+import jakarta.validation.Validator
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -17,7 +18,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 
 /**
  * 月度考勤统计测试
@@ -37,6 +37,9 @@ class AttendanceMonthlyStatisticsTest {
 
     @Autowired
     private lateinit var departmentRepository: DepartmentRepository
+
+    @Autowired
+    private lateinit var validator: Validator
 
     /**
      * 合法月份应返回正确统计，且只统计当月记录
@@ -99,41 +102,35 @@ class AttendanceMonthlyStatisticsTest {
     }
 
     /**
-     * 非法月份应抛出业务异常
+     * 非法月份应被查询 DTO 的校验拦截
      */
     @Test
-    fun invalidMonthThrowsBusinessException() {
-        val userId = createUser()
-
+    fun invalidMonthIsRejectedByQueryRequest() {
         listOf(0, 13).forEach { month ->
-            val exception = assertFailsWith<BusinessException> {
-                attendanceService.getUserMonthlyStatistics(
-                    userId = userId,
+            val violations = validator.validate(
+                AttendanceMonthlyStatisticsQueryRequest(
                     year = 2026,
                     month = month
                 )
-            }
-            assertEquals(400, exception.code)
-            assertEquals("月份必须在 1 到 12 之间", exception.message)
+            )
+            assertEquals(1, violations.size)
+            assertEquals("月份必须在 1 到 12 之间", violations.first().message)
         }
     }
 
     /**
-     * 非法年份应抛出业务异常
+     * 非法年份应被查询 DTO 的校验拦截
      */
     @Test
-    fun invalidYearThrowsBusinessException() {
-        val userId = createUser()
-
-        val exception = assertFailsWith<BusinessException> {
-            attendanceService.getUserMonthlyStatistics(
-                userId = userId,
+    fun invalidYearIsRejectedByQueryRequest() {
+        val violations = validator.validate(
+            AttendanceMonthlyStatisticsQueryRequest(
                 year = Int.MAX_VALUE,
                 month = 12
             )
-        }
-        assertEquals(400, exception.code)
-        assertEquals("年份不合法", exception.message)
+        )
+        assertEquals(1, violations.size)
+        assertEquals("年份不合法", violations.first().message)
     }
 
     /**

@@ -24,14 +24,11 @@ class RoleService(
     private val userRoleRepository: UserRoleRepository
 ) {
 
-    companion object {
-        private val ROLE_CODE_PATTERN = Regex("^[A-Z][A-Z0-9_]{0,49}$")
-    }
-
     /**
      * 创建角色
      *
-     * 编码统一转为大写后按「大写字母开头，仅含字母、数字和下划线」校验。
+     * 编码格式（字母开头、仅含字母/数字/下划线）已由 CreateRoleRequest 校验，
+     * 这里只做去空格并统一转为大写。
      *
      * @param request 创建角色请求
      * @return 新建角色信息
@@ -40,11 +37,6 @@ class RoleService(
     fun create(request: CreateRoleRequest): RoleResponse {
         // 统一角色编码格式
         val code = request.code.trim().uppercase(Locale.ROOT)
-
-        // 检查编码是否合法
-        if (!ROLE_CODE_PATTERN.matches(code)) {
-            throw BusinessException(400, "角色编码格式不正确")
-        }
 
         // 创建角色
         val role = RoleEntity(

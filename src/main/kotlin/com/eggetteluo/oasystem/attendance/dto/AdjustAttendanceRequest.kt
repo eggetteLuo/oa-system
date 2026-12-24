@@ -1,6 +1,7 @@
 package com.eggetteluo.oasystem.attendance.dto
 
 import com.eggetteluo.oasystem.attendance.enums.AttendanceAdjustmentScope
+import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
@@ -48,4 +49,55 @@ data class AdjustAttendanceRequest(
     @field:Size(max = 500, message = "调整原因不能超过500个字符")
     val reason: String
 
-)
+) {
+
+    /**
+     * 验证仅调整上班打卡时的时间参数
+     */
+    @get:AssertTrue(message = "调整上班打卡时必须提供上班时间，且不能提供下班时间")
+    val validCheckInScopeTimes: Boolean
+        get() = adjustmentScope != AttendanceAdjustmentScope.CHECK_IN ||
+            (checkInAt != null && checkOutAt == null)
+
+    /**
+     * 验证仅调整下班打卡时的时间参数
+     */
+    @get:AssertTrue(message = "调整下班打卡时必须提供下班时间，且不能提供上班时间")
+    val validCheckOutScopeTimes: Boolean
+        get() = adjustmentScope != AttendanceAdjustmentScope.CHECK_OUT ||
+            (checkOutAt != null && checkInAt == null)
+
+    /**
+     * 验证同时调整上下班打卡时的时间参数
+     */
+    @get:AssertTrue(message = "同时调整上下班打卡时必须同时提供上班时间和下班时间")
+    val validBothScopeTimes: Boolean
+        get() = adjustmentScope != AttendanceAdjustmentScope.BOTH ||
+            (checkInAt != null && checkOutAt != null)
+
+    /**
+     * 验证下班时间晚于上班时间
+     */
+    @get:AssertTrue(message = "下班时间必须晚于上班时间")
+    val validTimeOrder: Boolean
+        get() = checkInAt == null ||
+            checkOutAt == null ||
+            checkOutAt.isAfter(checkInAt)
+
+    /**
+     * 验证上班时间归属的日期
+     */
+    @get:AssertTrue(message = "上班时间的日期必须与考勤日期一致")
+    val validCheckInDate: Boolean
+        get() = checkInAt == null ||
+            checkInAt.toLocalDate() == attendanceDate
+
+    /**
+     * 验证下班时间归属的日期
+     */
+    @get:AssertTrue(message = "下班时间的日期必须与考勤日期一致")
+    val validCheckOutDate: Boolean
+        get() = checkOutAt == null ||
+            checkOutAt.toLocalDate() == attendanceDate
+
+}

@@ -1,6 +1,7 @@
 package com.eggetteluo.oasystem.attendance
 
 import com.eggetteluo.oasystem.attendance.dto.AdjustAttendanceRequest
+import com.eggetteluo.oasystem.attendance.dto.AttendanceAdjustmentQueryRequest
 import com.eggetteluo.oasystem.attendance.entity.AttendanceRecordEntity
 import com.eggetteluo.oasystem.attendance.enums.AttendanceAdjustmentScope
 import com.eggetteluo.oasystem.attendance.enums.AttendanceAdjustmentSource
@@ -15,6 +16,7 @@ import com.eggetteluo.oasystem.common.exception.BusinessException
 import com.eggetteluo.oasystem.department.repository.DepartmentRepository
 import com.eggetteluo.oasystem.user.entity.UserEntity
 import com.eggetteluo.oasystem.user.repository.UserRepository
+import jakarta.validation.Validator
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -29,6 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * HR 手动修改考勤测试
@@ -51,6 +54,9 @@ class AttendanceAdjustmentServiceTest {
 
     @Autowired
     private lateinit var departmentRepository: DepartmentRepository
+
+    @Autowired
+    private lateinit var validator: Validator
 
     @AfterEach
     fun clearSecurityContext() {
@@ -206,34 +212,324 @@ class AttendanceAdjustmentServiceTest {
             )
         }
 
-        // 下班早于上班
+        // 调整时间晚于当前时间
         assertFailsWith<BusinessException> {
             attendanceAdjustmentService.hrAdjust(
                 userId,
                 AdjustAttendanceRequest(
-                    attendanceDate = LocalDate.of(2026, 12, 21),
-                    adjustmentScope = AttendanceAdjustmentScope.BOTH,
-                    checkInAt = LocalDateTime.of(2026, 12, 21, 18, 0),
-                    checkOutAt = LocalDateTime.of(2026, 12, 21, 9, 0),
-                    reason = "时间顺序错误"
-                )
-            )
-        }
-
-        // 调整范围与传入时间不匹配
-        assertFailsWith<BusinessException> {
-            attendanceAdjustmentService.hrAdjust(
-                userId,
-                AdjustAttendanceRequest(
-                    attendanceDate = LocalDate.of(2026, 12, 21),
+                    attendanceDate = LocalDate.now(),
                     adjustmentScope = AttendanceAdjustmentScope.CHECK_IN,
-                    checkInAt = LocalDateTime.of(2026, 12, 21, 9, 0),
-                    checkOutAt = LocalDateTime.of(2026, 12, 21, 18, 0),
-                    reason = "范围不匹配"
+                    checkInAt = LocalDate.now().atTime(23, 59, 59),
+                    reason = "未来时间"
                 )
             )
         }
     }
+
+    /**
+     * 考勤调整记录应支持不加员工筛选查询全部，并支持多条件筛选与分页
+     */
+    @Test
+    fun searchAdjustmentsSupportsAllFiltersAndPaging() {
+        // 第一位 HR 调整员工 A 两次
+        loginAsHr()
+        val userA = createUser()
+        val first = attendanceAdjustmentService.hrAdjust(
+            userId = userA,
+            request = AdjustAttendanceRequest(
+                attendanceDate = LocalDate.of(2026, 12, 21),
+                adjustmentScope = AttendanceAdjustmentScope.BOTH,
+                checkInAt = LocalDateTime.of(2026, 12, 21, 9, 0),
+                checkOutAt = LocalDateTime.of(2026, 12, 21, 18, 0),
+                reason = "第一次调整"
+            )
+        )
+        val second = attendanceAdjustmentService.hrAdjust(
+            userId = userA,
+            request = AdjustAttendanceRequest(
+                attendanceDate = LocalDate.of(2026, 12, 22),
+                adjustmentScope = AttendanceAdjustmentScope.CHECK_IN,
+                checkInAt = LocalDateTime.of(2026, 12, 22, 9, 10),
+                reason = "第二次调整"
+            )
+        )
+
+        // 第二位 HR 调整员工 B 一次
+        val operator2 = loginAsHr()
+        val userB = createUser()
+        val third = attendanceAdjustmentService.hrAdjust(
+            userId = userB,
+            request = AdjustAttendanceRequest(
+                attendanceDate = LocalDate.of(2026, 12, 23),
+                adjustmentScope = AttendanceAdjustmentScope.CHECK_OUT,
+                checkOutAt = LocalDateTime.of(2026, 12, 23, 18, 0),
+                reason = "第三次调整"
+            )
+        )
+
+        // 不加任何筛选条件时查询全部记录
+        val all = searchAdjustments(size = 100)
+        assertTrue(all.totalElements >= 3)
+        val allIds = all.content.map { it.id }.toSet()
+        assertTrue(allIds.containsAll(listOf(first.id, second.id, third.id)))
+
+        // 按员工筛选后分页
+        val page0 = searchAdjustments(userId = userA, page = 0, size = 1)
+        assertEquals(2, page0.totalElements)
+        assertEquals(2, page0.totalPages)
+        assertEquals(1, page0.content.size)
+        assertEquals(1, page0.numberOfElements)
+
+        val page1 = searchAdjustments(userId = userA, page = 1, size = 1)
+        assertEquals(1, page1.content.size)
+        assertEquals(
+            setOf(first.id, second.id),
+            setOf(page0.content.first().id, page1.content.first().id)
+        )
+
+        // 按处理人筛选
+        val byHandler = searchAdjustments(handledBy = operator2, size = 10)
+        assertEquals(1, byHandler.totalElements)
+        assertEquals(third.id, byHandler.content.first().id)
+        assertEquals(operator2, byHandler.content.first().handledBy)
+
+        // 按调整范围筛选
+        val byScope = searchAdjustments(userId = userB, adjustmentScope = AttendanceAdjustmentScope.CHECK_OUT)
+        assertEquals(1, byScope.totalElements)
+        assertEquals(third.id, byScope.content.first().id)
+
+        // 按调整来源筛选
+        val bySource = searchAdjustments(userId = userA, source = AttendanceAdjustmentSource.HR_MANUAL)
+        assertEquals(2, bySource.totalElements)
+        assertTrue(bySource.content.all { it.source == AttendanceAdjustmentSource.HR_MANUAL })
+
+        val byEmployeeRequest = searchAdjustments(userId = userA, source = AttendanceAdjustmentSource.EMPLOYEE_REQUEST)
+        assertEquals(0, byEmployeeRequest.totalElements)
+
+        // 按处理状态筛选
+        val approved = searchAdjustments(userId = userA, status = AttendanceAdjustmentStatus.APPROVED)
+        assertEquals(2, approved.totalElements)
+
+        val pending = searchAdjustments(userId = userA, status = AttendanceAdjustmentStatus.PENDING)
+        assertEquals(0, pending.totalElements)
+
+        // 按考勤日期范围筛选（支持只传开始日期或只传结束日期）
+        val byDate = searchAdjustments(
+            userId = userA,
+            startDate = LocalDate.of(2026, 12, 22),
+            endDate = LocalDate.of(2026, 12, 22)
+        )
+        assertEquals(1, byDate.totalElements)
+        assertEquals(second.id, byDate.content.first().id)
+        assertEquals(LocalDate.of(2026, 12, 22), byDate.content.first().attendanceDate)
+
+        val fromDate = searchAdjustments(
+            userId = userA,
+            startDate = LocalDate.of(2026, 12, 22)
+        )
+        assertEquals(1, fromDate.totalElements)
+        assertEquals(second.id, fromDate.content.first().id)
+
+        val untilDate = searchAdjustments(
+            userId = userA,
+            endDate = LocalDate.of(2026, 12, 21)
+        )
+        assertEquals(1, untilDate.totalElements)
+        assertEquals(first.id, untilDate.content.first().id)
+
+        // 按记录创建时间范围筛选
+        val now = LocalDateTime.now()
+        val byCreatedTime = searchAdjustments(
+            userId = userA,
+            createdAtStart = now.minusMinutes(10),
+            createdAtEnd = now.plusMinutes(1)
+        )
+        assertEquals(2, byCreatedTime.totalElements)
+
+        val futureTime = searchAdjustments(
+            userId = userA,
+            createdAtStart = now.plusDays(1)
+        )
+        assertEquals(0, futureTime.totalElements)
+    }
+
+    /**
+     * 查询 DTO 的分页参数校验注解应生效
+     */
+    @Test
+    fun queryRequestValidationRejectsInvalidPaging() {
+        val invalidPage = validator.validate(AttendanceAdjustmentQueryRequest(page = -1))
+        assertEquals(1, invalidPage.size)
+        assertEquals("页码不能小于 0", invalidPage.first().message)
+
+        val invalidMinSize = validator.validate(AttendanceAdjustmentQueryRequest(size = 0))
+        assertEquals(1, invalidMinSize.size)
+        assertEquals("每页记录数不能小于 1", invalidMinSize.first().message)
+
+        val invalidMaxSize = validator.validate(AttendanceAdjustmentQueryRequest(size = 101))
+        assertEquals(1, invalidMaxSize.size)
+        assertEquals("每页记录数不能超过 100", invalidMaxSize.first().message)
+
+        val invalidDateRange = validator.validate(
+            AttendanceAdjustmentQueryRequest(
+                startDate = LocalDate.of(2026, 12, 23),
+                endDate = LocalDate.of(2026, 12, 22)
+            )
+        )
+        assertEquals(1, invalidDateRange.size)
+        assertEquals("开始日期不能晚于结束日期", invalidDateRange.first().message)
+
+        val invalidCreatedAtRange = validator.validate(
+            AttendanceAdjustmentQueryRequest(
+                createdAtStart = LocalDateTime.of(2026, 12, 24, 12, 0),
+                createdAtEnd = LocalDateTime.of(2026, 12, 24, 10, 0)
+            )
+        )
+        assertEquals(1, invalidCreatedAtRange.size)
+        assertEquals("创建开始时间不能晚于结束时间", invalidCreatedAtRange.first().message)
+
+        assertTrue(validator.validate(AttendanceAdjustmentQueryRequest()).isEmpty())
+    }
+
+    /**
+     * 调整请求的结构性校验由 DTO 上的校验注解完成
+     */
+    @Test
+    fun adjustRequestValidationRejectsInvalidCombinations() {
+        val date = LocalDate.of(2026, 12, 21)
+
+        // 仅调整上班但未提供上班时间
+        val checkInMissing = validator.validate(
+            AdjustAttendanceRequest(
+                attendanceDate = date,
+                adjustmentScope = AttendanceAdjustmentScope.CHECK_IN,
+                reason = "缺少上班时间"
+            )
+        )
+        assertEquals(1, checkInMissing.size)
+        assertEquals(
+            "调整上班打卡时必须提供上班时间，且不能提供下班时间",
+            checkInMissing.first().message
+        )
+
+        // 仅调整上班却提供了下班时间
+        val checkInWithExtraCheckOut = validator.validate(
+            AdjustAttendanceRequest(
+                attendanceDate = date,
+                adjustmentScope = AttendanceAdjustmentScope.CHECK_IN,
+                checkInAt = date.atTime(9, 0),
+                checkOutAt = date.atTime(18, 0),
+                reason = "多余下班时间"
+            )
+        )
+        assertEquals(1, checkInWithExtraCheckOut.size)
+        assertEquals(
+            "调整上班打卡时必须提供上班时间，且不能提供下班时间",
+            checkInWithExtraCheckOut.first().message
+        )
+
+        // 仅调整下班但未提供下班时间
+        val checkOutMissing = validator.validate(
+            AdjustAttendanceRequest(
+                attendanceDate = date,
+                adjustmentScope = AttendanceAdjustmentScope.CHECK_OUT,
+                reason = "缺少下班时间"
+            )
+        )
+        assertEquals(1, checkOutMissing.size)
+        assertEquals(
+            "调整下班打卡时必须提供下班时间，且不能提供上班时间",
+            checkOutMissing.first().message
+        )
+
+        // 同时调整但缺少一侧时间
+        val bothMissing = validator.validate(
+            AdjustAttendanceRequest(
+                attendanceDate = date,
+                adjustmentScope = AttendanceAdjustmentScope.BOTH,
+                checkInAt = date.atTime(9, 0),
+                reason = "缺少下班时间"
+            )
+        )
+        assertEquals(1, bothMissing.size)
+        assertEquals(
+            "同时调整上下班打卡时必须同时提供上班时间和下班时间",
+            bothMissing.first().message
+        )
+
+        // 下班早于上班
+        val reversedOrder = validator.validate(
+            AdjustAttendanceRequest(
+                attendanceDate = date,
+                adjustmentScope = AttendanceAdjustmentScope.BOTH,
+                checkInAt = date.atTime(18, 0),
+                checkOutAt = date.atTime(9, 0),
+                reason = "时间顺序错误"
+            )
+        )
+        assertEquals(1, reversedOrder.size)
+        assertEquals("下班时间必须晚于上班时间", reversedOrder.first().message)
+
+        // 时间日期与考勤日期不一致
+        val wrongDate = validator.validate(
+            AdjustAttendanceRequest(
+                attendanceDate = date,
+                adjustmentScope = AttendanceAdjustmentScope.BOTH,
+                checkInAt = date.plusDays(1).atTime(9, 0),
+                checkOutAt = date.plusDays(1).atTime(18, 0),
+                reason = "日期不一致"
+            )
+        )
+        assertEquals(2, wrongDate.size)
+        assertEquals(
+            setOf("上班时间的日期必须与考勤日期一致", "下班时间的日期必须与考勤日期一致"),
+            wrongDate.map { it.message }.toSet()
+        )
+
+        // 合法请求不应有校验错误
+        assertTrue(
+            validator.validate(
+                AdjustAttendanceRequest(
+                    attendanceDate = date,
+                    adjustmentScope = AttendanceAdjustmentScope.BOTH,
+                    checkInAt = date.atTime(9, 0),
+                    checkOutAt = date.atTime(18, 0),
+                    reason = "正常调整"
+                )
+            ).isEmpty()
+        )
+    }
+
+    /**
+     * 调用调整记录查询服务
+     */
+    private fun searchAdjustments(
+        userId: UUID? = null,
+        handledBy: UUID? = null,
+        adjustmentScope: AttendanceAdjustmentScope? = null,
+        source: AttendanceAdjustmentSource? = null,
+        status: AttendanceAdjustmentStatus? = null,
+        startDate: LocalDate? = null,
+        endDate: LocalDate? = null,
+        createdAtStart: LocalDateTime? = null,
+        createdAtEnd: LocalDateTime? = null,
+        page: Int = 0,
+        size: Int = 10
+    ) = attendanceAdjustmentService.searchAdjustments(
+        AttendanceAdjustmentQueryRequest(
+            userId = userId,
+            handledBy = handledBy,
+            adjustmentScope = adjustmentScope,
+            source = source,
+            status = status,
+            startDate = startDate,
+            endDate = endDate,
+            createdAtStart = createdAtStart,
+            createdAtEnd = createdAtEnd,
+            page = page,
+            size = size
+        )
+    )
 
     /**
      * 模拟当前登录 HR

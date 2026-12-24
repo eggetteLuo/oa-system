@@ -5,11 +5,13 @@ import com.eggetteluo.oasystem.attendance.enums.AttendanceAdjustmentStatus
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor
 import java.time.LocalDate
 import java.util.UUID
 
 interface AttendanceAdjustmentRepository :
-    JpaRepository<AttendanceAdjustmentEntity, UUID> {
+    JpaRepository<AttendanceAdjustmentEntity, UUID>,
+    JpaSpecificationExecutor<AttendanceAdjustmentEntity> {
 
     /**
      * 查询指定员工的调整历史

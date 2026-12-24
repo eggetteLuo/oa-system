@@ -1,6 +1,7 @@
 package com.eggetteluo.oasystem.attendance.service
 
 import com.eggetteluo.oasystem.attendance.dto.AdjustAttendanceRequest
+import com.eggetteluo.oasystem.attendance.dto.AttendanceAdjustmentQueryRequest
 import com.eggetteluo.oasystem.attendance.dto.AttendanceAdjustmentResponse
 import com.eggetteluo.oasystem.attendance.entity.AttendanceAdjustmentEntity
 import com.eggetteluo.oasystem.attendance.entity.AttendanceRecordEntity
@@ -11,9 +12,13 @@ import com.eggetteluo.oasystem.attendance.enums.CheckInStatus
 import com.eggetteluo.oasystem.attendance.enums.CheckOutStatus
 import com.eggetteluo.oasystem.attendance.repository.AttendanceAdjustmentRepository
 import com.eggetteluo.oasystem.attendance.repository.AttendanceRepository
+import com.eggetteluo.oasystem.attendance.specification.AttendanceAdjustmentSpecifications
 import com.eggetteluo.oasystem.auth.principal.LoginUserPrincipal
 import com.eggetteluo.oasystem.common.exception.BusinessException
+import com.eggetteluo.oasystem.common.response.PageResponse
 import com.eggetteluo.oasystem.user.repository.UserRepository
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
@@ -72,8 +77,8 @@ class AttendanceAdjustmentService(
         // 只允许调整工作日
         ensureWorkingDay(attendanceDate)
 
-        // 校验调整范围与时间参数
-        validateAdjustmentTimes(request, now)
+        // 调整时间不能晚于当前时间
+        validateNotFutureTimes(request, now)
 
         // 加锁查询当天考勤记录，避免与打卡操作并发冲突
         val existingRecord = attendanceRepository.findForUpdate(
@@ -148,6 +153,35 @@ class AttendanceAdjustmentService(
     }
 
     /**
+     * 按条件分页查询考勤调整记录
+     *
+     * 所有筛选条件均可选，不传时查询全部记录；
+     * startDate/endDate 按被调整的考勤日期筛选，createdAtStart/createdAtEnd 按记录创建时间筛选，
+     * 结果按创建时间倒序、ID 倒序排列。
+     */
+    @Transactional(readOnly = true)
+    fun searchAdjustments(
+        request: AttendanceAdjustmentQueryRequest
+    ): PageResponse<AttendanceAdjustmentResponse> {
+        // 动态构造查询条件
+        val specification = AttendanceAdjustmentSpecifications.search(request)
+
+        // 按创建时间倒序、ID 倒序，保证分页结果稳定
+        val pageable = PageRequest.of(
+            request.page,
+            request.size,
+            Sort.by(
+                Sort.Order.desc("createdAt"),
+                Sort.Order.desc("id")
+            )
+        )
+
+        val adjustmentPage = attendanceAdjustmentRepository.findAll(specification, pageable)
+
+        return PageResponse.from(adjustmentPage.map { mapToResponse(it) })
+    }
+
+    /**
      * 写入上班时间并重新计算上班状态
      */
     private fun applyCheckIn(
@@ -178,65 +212,24 @@ class AttendanceAdjustmentService(
     }
 
     /**
-     * 校验调整范围与调整时间是否匹配
+     * 校验调整时间不能晚于当前时间
+     *
+     * 调整范围与时间参数的组合、日期归属、先后顺序等结构性校验由
+     * AdjustAttendanceRequest 上的校验注解完成。
      */
-    private fun validateAdjustmentTimes(
+    private fun validateNotFutureTimes(
         request: AdjustAttendanceRequest,
         now: LocalDateTime
     ) {
         val checkInAt = request.checkInAt
         val checkOutAt = request.checkOutAt
 
-        when (request.adjustmentScope) {
-            AttendanceAdjustmentScope.CHECK_IN -> {
-                if (checkInAt == null) {
-                    throw BusinessException(400, "调整上班打卡时必须提供上班时间")
-                }
-                if (checkOutAt != null) {
-                    throw BusinessException(400, "仅调整上班打卡时不能提供下班时间")
-                }
-                validateSingleTime(checkInAt, request.attendanceDate, "上班时间", now)
-            }
-
-            AttendanceAdjustmentScope.CHECK_OUT -> {
-                if (checkOutAt == null) {
-                    throw BusinessException(400, "调整下班打卡时必须提供下班时间")
-                }
-                if (checkInAt != null) {
-                    throw BusinessException(400, "仅调整下班打卡时不能提供上班时间")
-                }
-                validateSingleTime(checkOutAt, request.attendanceDate, "下班时间", now)
-            }
-
-            AttendanceAdjustmentScope.BOTH -> {
-                if (checkInAt == null || checkOutAt == null) {
-                    throw BusinessException(400, "同时调整上下班打卡时必须同时提供上班时间和下班时间")
-                }
-                validateSingleTime(checkInAt, request.attendanceDate, "上班时间", now)
-                validateSingleTime(checkOutAt, request.attendanceDate, "下班时间", now)
-
-                if (!checkOutAt.isAfter(checkInAt)) {
-                    throw BusinessException(400, "下班时间必须晚于上班时间")
-                }
-            }
-        }
-    }
-
-    /**
-     * 校验单个调整时间的日期归属和未来时间
-     */
-    private fun validateSingleTime(
-        time: LocalDateTime,
-        attendanceDate: LocalDate,
-        label: String,
-        now: LocalDateTime
-    ) {
-        if (time.toLocalDate() != attendanceDate) {
-            throw BusinessException(400, "${label}的日期必须与考勤日期一致")
+        if (checkInAt != null && checkInAt.isAfter(now)) {
+            throw BusinessException(400, "上班时间不能晚于当前时间")
         }
 
-        if (time.isAfter(now)) {
-            throw BusinessException(400, "${label}不能晚于当前时间")
+        if (checkOutAt != null && checkOutAt.isAfter(now)) {
+            throw BusinessException(400, "下班时间不能晚于当前时间")
         }
     }
 

@@ -1,6 +1,7 @@
 package com.eggetteluo.oasystem.user.dto
 
 import com.eggetteluo.oasystem.user.enums.UserStatus
+import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
@@ -56,4 +57,13 @@ data class UpdateUserRequest(
      */
     val status: UserStatus? = null
 
-)
+) {
+
+    /**
+     * 验证角色列表：传了就至少保留一个角色
+     */
+    @get:AssertTrue(message = "请至少选择一个角色")
+    val validRoleIds: Boolean
+        get() = roleIds == null || roleIds.isNotEmpty()
+
+}

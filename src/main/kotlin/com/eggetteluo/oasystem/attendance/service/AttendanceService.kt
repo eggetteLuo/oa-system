@@ -1,5 +1,6 @@
 package com.eggetteluo.oasystem.attendance.service
 
+import com.eggetteluo.oasystem.attendance.dto.AttendanceHistoryQueryRequest
 import com.eggetteluo.oasystem.attendance.dto.AttendanceMonthlyStatisticsResponse
 import com.eggetteluo.oasystem.attendance.dto.AttendanceResponse
 import com.eggetteluo.oasystem.attendance.entity.AttendanceRecordEntity
@@ -18,7 +19,6 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.DateTimeException
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -148,10 +148,7 @@ class AttendanceService(
     @Transactional(readOnly = true)
     fun getUserAttendanceHistory(
         userId: UUID,
-        startDate: LocalDate?,
-        endDate: LocalDate?,
-        page: Int,
-        size: Int
+        request: AttendanceHistoryQueryRequest
     ): PageResponse<AttendanceResponse> {
         // 检查员工是否存在
         val user = userRepository.findByIdOrNull(userId) ?: throw BusinessException(404, "用户不存在")
@@ -161,17 +158,14 @@ class AttendanceService(
             throw BusinessException(404, "用户不存在")
         }
 
-        // 验证查询参数
-        validateHistoryQuery(startDate, endDate, page, size)
-
         // 创建分页对象
-        val pageable = PageRequest.of(page, size)
+        val pageable = PageRequest.of(request.page, request.size)
 
         // 执行分页查询
         val attendancePage = queryAttendanceHistory(
             userId = userId,
-            startDate = startDate,
-            endDate = endDate,
+            startDate = request.startDate,
+            endDate = request.endDate,
             pageable = pageable
         )
 
@@ -195,17 +189,8 @@ class AttendanceService(
             throw BusinessException(404, "员工不存在")
         }
 
-        // 验证月份
-        if (month !in 1..12) {
-            throw BusinessException(400, "月份必须在 1 到 12 之间")
-        }
-
         // 构造月份日期范围
-        val yearMonth = try {
-            YearMonth.of(year, month)
-        } catch (_: DateTimeException) {
-            throw BusinessException(400, "年份不合法")
-        }
+        val yearMonth = YearMonth.of(year, month)
 
         // 得到查询开始时间与结束时间
         val startDate = yearMonth.atDay(1)
