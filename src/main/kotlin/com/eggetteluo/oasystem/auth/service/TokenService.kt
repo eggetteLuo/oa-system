@@ -1,5 +1,6 @@
 package com.eggetteluo.oasystem.auth.service
 
+import com.eggetteluo.oasystem.auth.config.JwtProperties
 import com.eggetteluo.oasystem.auth.util.JwtUtil
 import org.springframework.data.redis.core.RedisOperations
 import org.springframework.data.redis.core.SessionCallback
@@ -18,37 +19,11 @@ import java.util.*
 @Service
 class TokenService(
     private val stringRedisTemplate: StringRedisTemplate,
-    private val jwtUtil: JwtUtil
+    private val jwtUtil: JwtUtil,
+    private val jwtProperties: JwtProperties
 ) {
 
-    companion object {
-        /**
-         * Redis 中登录会话 Key 的前缀
-         *
-         * 完整 Key 为 login:session:{userId}，值为该会话的 JTI。
-         */
-        private const val KEY_PREFIX = "login:session:"
-
-        /**
-         * JWT 有效期
-         */
-        private val TOKEN_EXPIRATION = Duration.ofHours(24)
-
-        /**
-         * 刷新阈值
-         *
-         * 剩余有效期低于该值时，刷新接口才会签发新 Token。
-         */
-        private val REFRESH_THRESHOLD = Duration.ofHours(6)
-    }
-
-    /**
-     * 生成 Redis 会话 Key
-     *
-     * @param userId 用户 ID
-     * @return 形如 login:session:{userId} 的 Key
-     */
-    private fun sessionKey(userId: UUID): String = "$KEY_PREFIX$userId"
+    private fun sessionKey(userId: UUID): String = "${jwtProperties.keyPrefix}$userId"
 
     /**
      * 创建 Token
@@ -62,7 +37,7 @@ class TokenService(
         val jti = UUID.randomUUID().toString()
         val token = jwtUtil.generateToken(userId, jti)
 
-        stringRedisTemplate.opsForValue().set(sessionKey(userId), jti, TOKEN_EXPIRATION)
+        stringRedisTemplate.opsForValue().set(sessionKey(userId), jti, jwtProperties.expiration)
 
         return token
     }
@@ -113,7 +88,7 @@ class TokenService(
         }
 
         // 没有进入刷新窗口，不需要生成新 Token
-        if (remaining > REFRESH_THRESHOLD) {
+        if (remaining > jwtProperties.refreshThreshold) {
             return token
         }
 
@@ -194,7 +169,7 @@ class TokenService(
                         redis.opsForValue().set(
                             key,
                             newJti,
-                            TOKEN_EXPIRATION
+                            jwtProperties.expiration
                         )
 
                         // 提交事务，返回值类型随驱动而异，不做类型判断

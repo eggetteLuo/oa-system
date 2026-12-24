@@ -296,32 +296,6 @@ class AttendanceService(
     }
 
     /**
-     * 验证考勤历史查询参数
-     */
-    private fun validateHistoryQuery(
-        startDate: LocalDate?,
-        endDate: LocalDate?,
-        page: Int,
-        size: Int
-    ) {
-        if (page < 0) {
-            throw BusinessException(400, "页码不能小于 0")
-        }
-
-        if (size !in 1..100) {
-            throw BusinessException(400, "每页记录数必须在 1 到 100 之间")
-        }
-
-        if ((startDate == null) != (endDate == null)) {
-            throw BusinessException(400, "开始日期和结束日期必须同时提供")
-        }
-
-        if (startDate != null && startDate.isAfter(endDate)) {
-            throw BusinessException(400, "开始日期不能晚于结束日期")
-        }
-    }
-
-    /**
      * Entity 转 Response
      */
     private fun mapToResponse(
