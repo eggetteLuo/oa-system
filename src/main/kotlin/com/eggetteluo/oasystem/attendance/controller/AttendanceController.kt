@@ -115,6 +115,18 @@ class AttendanceController(
     }
 
     /**
+     * 查询考勤调整记录详情
+     */
+    @GetMapping("/adjustments/{adjustmentId}")
+    @PreAuthorize("hasAuthority('attendance:read')")
+    fun getAdjustmentDetail(
+        @PathVariable adjustmentId: UUID
+    ): ApiResponse<AttendanceAdjustmentResponse> {
+        val result = attendanceAdjustmentService.getAdjustmentDetail(adjustmentId)
+        return ApiResponse.success(result)
+    }
+
+    /**
      * 分页查询考勤调整记录
      *
      * 所有筛选条件均可选，不传时查询全部记录；参数绑定到 AttendanceAdjustmentQueryRequest。

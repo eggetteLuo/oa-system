@@ -14,35 +14,12 @@ interface AttendanceAdjustmentRepository :
     JpaSpecificationExecutor<AttendanceAdjustmentEntity> {
 
     /**
-     * 查询指定员工的调整历史
-     */
-    fun findAllByUserIdAndDeletedAtIsNullOrderByCreatedAtDesc(
-        userId: UUID,
-        pageable: Pageable
-    ): Page<AttendanceAdjustmentEntity>
-
-    /**
      * 查询指定员工某一天的调整记录
      */
     fun findAllByUserIdAndAttendanceDateAndDeletedAtIsNullOrderByCreatedAtDesc(
         userId: UUID,
         attendanceDate: LocalDate
     ): List<AttendanceAdjustmentEntity>
-
-    /**
-     * 查询指定考勤记录的调整历史
-     */
-    fun findAllByAttendanceRecordIdAndDeletedAtIsNullOrderByCreatedAtDesc(
-        attendanceRecordId: UUID
-    ): List<AttendanceAdjustmentEntity>
-
-    /**
-     * 查询待处理的调整申请
-     */
-    fun findAllByStatusAndDeletedAtIsNullOrderByCreatedAtAsc(
-        status: AttendanceAdjustmentStatus,
-        pageable: Pageable
-    ): Page<AttendanceAdjustmentEntity>
 
     /**
      * 查询调整记录详情

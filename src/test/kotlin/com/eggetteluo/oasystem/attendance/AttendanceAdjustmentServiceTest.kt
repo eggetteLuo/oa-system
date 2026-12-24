@@ -227,6 +227,54 @@ class AttendanceAdjustmentServiceTest {
     }
 
     /**
+     * 查询调整记录详情：存在时返回完整信息，不存在或已软删除按 404 处理
+     */
+    @Test
+    fun getAdjustmentDetailReturnsRecordAndHidesDeleted() {
+        loginAsHr()
+        val userId = createUser()
+
+        val created = attendanceAdjustmentService.hrAdjust(
+            userId = userId,
+            request = AdjustAttendanceRequest(
+                attendanceDate = LocalDate.of(2026, 12, 21),
+                adjustmentScope = AttendanceAdjustmentScope.CHECK_IN,
+                checkInAt = LocalDateTime.of(2026, 12, 21, 9, 0),
+                reason = "详情测试"
+            )
+        )
+
+        val detail = attendanceAdjustmentService.getAdjustmentDetail(created.id)
+        assertEquals(created.id, detail.id)
+        assertEquals(userId, detail.userId)
+        assertEquals(LocalDate.of(2026, 12, 21), detail.attendanceDate)
+        assertEquals(AttendanceAdjustmentScope.CHECK_IN, detail.adjustmentScope)
+        assertEquals(AttendanceAdjustmentSource.HR_MANUAL, detail.source)
+        assertEquals(AttendanceAdjustmentStatus.APPROVED, detail.status)
+        assertEquals("详情测试", detail.reason)
+        assertEquals(created.afterCheckInAt, detail.afterCheckInAt)
+        assertNotNull(detail.handledAt)
+
+        // 不存在的记录
+        val missing = assertFailsWith<BusinessException> {
+            attendanceAdjustmentService.getAdjustmentDetail(UUID.randomUUID())
+        }
+        assertEquals(404, missing.code)
+        assertEquals("调整记录不存在", missing.message)
+
+        // 软删除后按不存在处理
+        val entity = attendanceAdjustmentRepository.findById(created.id).orElseThrow()
+        entity.deletedAt = LocalDateTime.now()
+        attendanceAdjustmentRepository.saveAndFlush(entity)
+
+        val deleted = assertFailsWith<BusinessException> {
+            attendanceAdjustmentService.getAdjustmentDetail(created.id)
+        }
+        assertEquals(404, deleted.code)
+        assertEquals("调整记录不存在", deleted.message)
+    }
+
+    /**
      * 考勤调整记录应支持不加员工筛选查询全部，并支持多条件筛选与分页
      */
     @Test

@@ -153,6 +153,20 @@ class AttendanceAdjustmentService(
     }
 
     /**
+     * 查询考勤调整记录详情
+     *
+     * 已软删除的记录与不存在的记录统一按 404 处理。
+     */
+    @Transactional(readOnly = true)
+    fun getAdjustmentDetail(adjustmentId: UUID): AttendanceAdjustmentResponse {
+        val adjustment = attendanceAdjustmentRepository
+            .findByIdAndDeletedAtIsNull(adjustmentId)
+            ?: throw BusinessException(404, "调整记录不存在")
+
+        return mapToResponse(adjustment)
+    }
+
+    /**
      * 按条件分页查询考勤调整记录
      *
      * 所有筛选条件均可选，不传时查询全部记录；
